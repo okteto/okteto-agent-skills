@@ -28,7 +28,7 @@ The okteto skill describes an [autonomous mode](../plugins/okteto/skills/okteto/
    | Name | Kind | What it is |
    |---|---|---|
    | `ANTHROPIC_API_KEY` | Secret | Anthropic API key that Claude Code runs on. |
-   | `OKTETO_TOKEN` | Secret | An Okteto [personal access token](https://www.okteto.com/docs/core/credentials/personal-access-tokens/) for the account the pipeline deploys as. |
+   | `OKTETO_TOKEN` | Secret | An Okteto [personal access token](https://www.okteto.com/docs/user-settings/personal-access-tokens/) for the account the pipeline deploys as. |
    | `OKTETO_URL` | Variable | The URL of your Okteto instance, e.g. `https://okteto.example.com`. |
 
 4. Allow the workflow to open PRs: Settings → Actions → General → **"Allow GitHub Actions to create and approve pull requests"**. Without this, `gh pr create` with the workflow's own token is rejected.

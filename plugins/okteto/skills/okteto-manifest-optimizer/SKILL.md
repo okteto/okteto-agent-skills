@@ -14,7 +14,7 @@ license: Apache-2.0
 
 # Okteto Manifest Optimizer
 
-This skill reviews and rewrites Okteto Manifests (`okteto.yaml`) so they follow Okteto's [documented performance best practices](https://www.okteto.com/docs/tutorials/optimize-your-development-environment/), together with the `.dockerignore`, `.oktetoignore`, and `.stignore` files that go with them. Slow environments almost always trace to one of three causes: unpinned images that defeat node cache reuse, a bloated build or sync context, or dependencies that are re-downloaded on every start. This skill removes those.
+This skill reviews and rewrites Okteto Manifests (`okteto.yaml`) so they follow Okteto's [documented performance best practices](https://www.okteto.com/tutorials/optimize-your-application-environment/), together with the `.dockerignore`, `.oktetoignore`, and `.stignore` files that go with them. Slow environments almost always trace to one of three causes: unpinned images that defeat node cache reuse, a bloated build or sync context, or dependencies that are re-downloaded on every start. This skill removes those.
 
 Full field reference, copy-paste ignore-file templates, and a worked manifest live in [`reference/okteto-manifest-fields.md`](reference/okteto-manifest-fields.md), next to this file. Read it when you need the exact syntax; the rules here are enough to act.
 

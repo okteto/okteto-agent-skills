@@ -1,6 +1,6 @@
 # Okteto Manifest field & best-practice reference
 
-Full syntax and worked examples for the `okteto-manifest-optimizer` skill. Every rule here is verified against Okteto's [Optimize your Okteto Development Environment](https://www.okteto.com/docs/tutorials/optimize-your-development-environment/) tutorial and the [Okteto Manifest reference](https://www.okteto.com/docs/reference/okteto-manifest/). Section numbers 1–14 match the tutorial.
+Full syntax and worked examples for the `okteto-manifest-optimizer` skill. Every rule here is verified against Okteto's [Optimize Your Application Environment](https://www.okteto.com/tutorials/optimize-your-application-environment/) tutorial and the [Okteto Manifest reference](https://www.okteto.com/docs/reference/okteto-manifest/). Section numbers 1–14 match the tutorial.
 
 ## Best practices with examples
 
