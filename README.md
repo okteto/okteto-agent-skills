@@ -129,7 +129,7 @@ The `okteto-preview` skill activates when someone wants a live, shareable enviro
 
 The `okteto-manifest-optimizer` skill activates when a repo already has an `okteto.yaml` and someone wants it faster or reviewed — "make my dev environment start faster", "review this manifest for performance", "why is the initial sync so slow". It:
 
-- Encodes Okteto's [manifest performance best practices](https://www.okteto.com/docs/tutorials/optimize-your-development-environment/): pinned images, layer-ordered Dockerfiles with BuildKit cache mounts, `.dockerignore`/`.oktetoignore`/`.stignore` scoping, precopied dev images, and Volume Snapshots over slow seed scripts
+- Encodes Okteto's [manifest performance best practices](https://www.okteto.com/tutorials/optimize-your-application-environment/): pinned images, layer-ordered Dockerfiles with BuildKit cache mounts, `.dockerignore`/`.oktetoignore`/`.stignore` scoping, precopied dev images, and Volume Snapshots over slow seed scripts
 - Wires dev images with `${OKTETO_BUILD_<NAME>_IMAGE}`, persists dependencies in `dev.<svc>.volumes` and `test.<name>.caches`, sets `resources.requests`/`limits`, and gets `forward` (`local:remote`) vs `reverse` (`remote:local`) direction right
 - Runs a ten-item review checklist, then `okteto validate`, then rebuilds and redeploys the way the `okteto` skill requires — a changed manifest is a build input and does not sync
 
