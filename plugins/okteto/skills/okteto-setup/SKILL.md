@@ -120,7 +120,7 @@ Deduced:        <what no file confirms>
 
 ## Step 3: Apply the plan, step by step
 
-**If the user chose to measure and the repo already builds with Okteto, measure before the first change**, with [`references/optimization.md`](references/optimization.md). Later there's no "before" to compare with.
+**If the user chose to measure and the repo already builds with Okteto, measure before the first change**, with [`references/optimization.md`](references/optimization.md). Later there's no "before" to compare with. Never run `--no-cache` alone: it empties the cache that the whole team shares, and the reference has the way to avoid it.
 
 Follow [`references/conventions.md`](references/conventions.md) for each section, and [`references/languages.md`](references/languages.md) for the images, caches, commands, and debuggers of each language.
 

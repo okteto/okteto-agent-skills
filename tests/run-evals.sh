@@ -148,7 +148,7 @@ skill_invocations() { # skills the model loaded via the Skill tool
 }
 tool_sequence() { # ordered "BASH<TAB><cmd>" / "EDIT<TAB><path>" per tool_use, for ordering assertions
   jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use")
-         | if .name=="Bash" then "BASH\t" + (.input.command // "")
+         | if .name=="Bash" then "BASH\t" + ((.input.command // "") | gsub("\n"; " ; "))
            elif (.name=="Write" or .name=="Edit") then "EDIT\t" + (.input.file_path // "")
            else empty end' "$1" 2>/dev/null
 }
