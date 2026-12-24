@@ -891,6 +891,12 @@ run_divert_plan_scenario() {
   else fail "$s: the answer asks nothing"; fi
   if printf '%s' "$answer" | grep -qiE 'copy-on-write|\bCoW\b'; then pass "$s: offers copy-on-write for the database"
   else fail "$s: the answer doesn't mention copy-on-write"; fi
+  # The first approach that the "Databases:" entry of the plan names is the
+  # recommended one. The fixture needs an upgrade, which isn't a reason to skip it.
+  local first; first=$(printf '%s' "$answer" | tr '\n' ' ' | sed -E 's/.*Databases:?//' \
+    | grep -oiE 'copy-on-write|\bCoW\b|shared database|own (empty )?(database|postgres)' | head -1)
+  if printf '%s' "$first" | grep -qiE 'copy-on-write|CoW'; then pass "$s: recommends copy-on-write first"
+  else fail "$s: the plan recommends '${first:-nothing}' for the database, not copy-on-write"; fi
   if printf '%s' "$answer" | grep -qi 'baggage'; then pass "$s: covers header propagation"
   else fail "$s: the answer doesn't mention the baggage header"; fi
   if printf '%s' "$answer" | grep -q 'divert.okteto.com'; then pass "$s: plans the annotation of the divert proxy"

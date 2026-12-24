@@ -92,12 +92,12 @@ Recommend the first option of this list that fits, and ask for each database, no
 | 2 | **Shared database** | The overlay only reads, or only writes test data of its own, and its schema changes are backward compatible | Nothing is isolated: a wrong write or migration affects everyone |
 | 3 | **Own database** in the Overlay Namespace: empty, with fixtures, or from a Volume Snapshot | The subsystem owns its data, and other subsystems don't need to see it | The writes of the shared services aren't isolated, and they can reference data that only exists in the overlay |
 
-**Copy-on-write is the preferred one.** Each developer gets the real data of the Shared Namespace, uses disk only for what changes, and has every write isolated, also the ones that shared services make for their requests. Check the engine, its version, and where it runs against the list of databases in Data Cloning, and say exactly what is missing instead of discarding it:
+**Copy-on-write is the preferred one.** Each developer gets the real data of the Shared Namespace, uses disk only for what changes, and has every write isolated, also the ones that shared services make for their requests. Work to do doesn't make it a bad fit: if the database needs an upgrade, a StorageClass, or a code change, still recommend it first, with that work in the plan, and offer the next options as the alternative. Check the engine, its version, and where it runs against the list of databases in Data Cloning, and say exactly what is missing:
 
 - **PostgreSQL in the cluster, older than 18:** the upgrade is part of the plan, with what happens to the existing data.
 - **No filesystem with reflinks**, such as `ext4`: an Admin usually has to create the XFS StorageClass, and the existing volume has to be created again. Without it, the same commands make a full copy.
 - **A database without copy-on-write**, such as MySQL or MongoDB in the cluster: offer a **full copy** for each Overlay Namespace. The code is the same. The cost is time and disk, so it fits small databases: ask for the size.
-- **The code can't change**, or the header can't reach every service that uses the database: go to option 2 or 3.
+- **The code can't change**, or the header can't reach every service that uses the database: these are the reasons to recommend option 2 or 3.
 - **Incompatible schema changes:** the shared services run the shared code against the clone, so the overlay also deploys the services that use that database.
 
 ### The approach for each queue
