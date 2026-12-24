@@ -71,6 +71,10 @@ Version 2.0 has four skills instead of six, and no commands:
 
 With `npx skills`, delete the old ones: `npx skills remove okteto-onboarding okteto-manifest-optimizer okteto-debugging okteto-preview`.
 
+## Feedback
+
+If an agent does something wrong with these skills, [open an issue](https://github.com/okteto/okteto-agent-skills/issues) with your request, what it did, and what you expected. Remove tokens and private names first.
+
 ## Develop the skills
 
 Load the plugin from your clone:
