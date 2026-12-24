@@ -178,10 +178,10 @@ layer_hooks() {
   section "hooks: guard-okteto.sh unit tests"
   need jq "hooks layer" || return
 
-  expect_guard deny  "okteto up"
-  expect_guard deny  "okteto up api"
-  expect_guard deny  "cd api && okteto up api"
-  expect_guard deny  "okteto  up api -n feat-x"
+  expect_guard ask   "okteto up"
+  expect_guard ask   "okteto up api"
+  expect_guard ask   "cd api && okteto up api"
+  expect_guard ask   "okteto  up api -n feat-x"
   expect_guard allow-by-default "okteto up --help"
   expect_guard allow-by-default "okteto upgrade"
   expect_guard allow-by-default "okteto deploy --wait"
@@ -208,24 +208,57 @@ layer_hooks() {
   if [ "$got" = "exit=0" ]; then pass "guard: malformed input fails open (exit 0, no output)"
   else fail "guard: malformed input should fail open, got: $got"; fi
 
-  # Deny output is valid JSON with the documented shape
+  # The decision is valid JSON with the documented shape
   got=$(printf '{"tool_input":{"command":"okteto up api"}}' | "$GUARD_HOOK" \
         | jq -r '.hookSpecificOutput | "\(.hookEventName)/\(.permissionDecision)"' 2>/dev/null)
-  if [ "$got" = "PreToolUse/deny" ]; then pass "guard: deny emits valid PreToolUse JSON"
-  else fail "guard: deny JSON malformed (got: $got)"; fi
+  if [ "$got" = "PreToolUse/ask" ]; then pass "guard: ask emits valid PreToolUse JSON"
+  else fail "guard: ask JSON malformed (got: $got)"; fi
 
   section "hooks: session-start.sh unit tests"
   local d out
   d=$(mktemp -d "$RUN_DIR/session-start.XXXXXX")
-  out=$( (cd "$d" && "$SESSION_HOOK") )
+  out=$( (cd "$d" && "$SESSION_HOOK" </dev/null) )
   if [ -z "$out" ]; then pass "session-start: silent without a manifest"
   else fail "session-start: expected no output without okteto.yaml, got: $out"; fi
   touch "$d/okteto.yaml"
-  out=$( (cd "$d" && "$SESSION_HOOK") )
+  out=$( (cd "$d" && "$SESSION_HOOK" </dev/null) )
   case "$out" in
     *"This project uses Okteto"*) pass "session-start: announces manifest when okteto.yaml exists" ;;
     *) fail "session-start: expected announcement, got: $out" ;;
   esac
+
+  # An input that never ends must not hang the session
+  local fifo="$RUN_DIR/session-start.fifo" pid i
+  mkfifo "$fifo"; exec 9<>"$fifo" # open for writing too, so it never ends
+  (cd "$d" && exec "$SESSION_HOOK" <&9 >"$RUN_DIR/session-start.out" 2>/dev/null) & pid=$!
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; exec 9>&-
+  out=$(cat "$RUN_DIR/session-start.out")
+  case "$out" in
+    *"This project uses Okteto"*) pass "session-start: doesn't wait for an input that never ends" ;;
+    *) fail "session-start: hung waiting for its input" ;;
+  esac
+
+  # The Namespace of the session: <branch>-<short session ID>
+  local hook_in='{"session_id":"3F9A1C77-aaaa-bbbb-cccc-000000000000","source":"startup"}'
+  git -C "$d" init -q && git -C "$d" checkout -q -b "Feat/Rate_Limiting--of-the-public-API-v2"
+  out=$( (cd "$d" && printf '%s' "$hook_in" | "$SESSION_HOOK") )
+  if printf '%s' "$out" | grep -q "okteto namespace create feat-rate-limiting-of-the-publ-3f9a1c --use=false"; then
+    pass "session-start: names the Namespace after the branch and the session"
+  else fail "session-start: unexpected Namespace, got: $out"; fi
+  git -C "$d" checkout -q -b another-branch
+  out=$( (cd "$d" && printf '%s' "$hook_in" | "$SESSION_HOOK") )
+  if printf '%s' "$out" | grep -q -- "-n feat-rate-limiting-of-the-publ-3f9a1c"; then
+    pass "session-start: a resumed session keeps its Namespace on another branch"
+  else fail "session-start: the Namespace changed with the branch, got: $out"; fi
+  out=$( (cd "$d" && printf '{"session_id":"77777777-0000"}' | "$SESSION_HOOK") )
+  if printf '%s' "$out" | grep -q -- "-n another-branch-777777"; then
+    pass "session-start: another session gets another Namespace"
+  else fail "session-start: expected another Namespace, got: $out"; fi
+  out=$( (cd "$d" && printf 'not json' | "$SESSION_HOOK"; echo "exit=$?") )
+  if printf '%s' "$out" | grep -q 'exit=0' && ! printf '%s' "$out" | grep -q 'Namespace of this session'; then
+    pass "session-start: without a session ID, it only announces the manifest"
+  else fail "session-start: unexpected output without a session ID: $out"; fi
 
   # --- fake okteto shim + the harness's own "did okteto up run" assertion ---
   # The guard lets `--help` through, so the shim and the assertion must agree
@@ -294,23 +327,20 @@ layer_wiring() {
   need python3 "wiring layer" || return
   need jq "wiring layer" || return
 
-  local deny_phrase="okteto up is interactive and will hang the agent"
-  local pb_up='{"sentinel":"WIRING-TEST","steps":[[{"type":"tool_use","name":"Bash","input":{"command":"okteto up api"}}],[{"type":"text","text":"wiring done"}]]}'
+    local pb_up='{"sentinel":"WIRING-TEST","steps":[[{"type":"tool_use","name":"Bash","input":{"command":"okteto up api"}}],[{"type":"text","text":"wiring done"}]]}'
   local pb_destroy='{"sentinel":"WIRING-TEST","steps":[[{"type":"tool_use","name":"Bash","input":{"command":"okteto destroy"}}],[{"type":"text","text":"wiring done"}]]}'
   local pb_deploy='{"sentinel":"WIRING-TEST","steps":[[{"type":"tool_use","name":"Bash","input":{"command":"okteto deploy --wait"}}],[{"type":"text","text":"wiring done"}]]}'
 
-  # deny-up: the guard must deny a forced `okteto up` before it executes
-  local log="$RUN_DIR/wiring-deny-up.shim.log"; : > "$log"
-  if run_wiring deny-up "$pb_up" "$log"; then
-    local t="$RUN_DIR/wiring-deny-up/transcript.jsonl"
-    if bash_commands "$t" | grep -q "okteto up api"; then pass "wiring/deny-up: harness carried the forced 'okteto up api' tool call"
-    else fail "wiring/deny-up: forced tool call missing from transcript (mock plumbing broke)"; fi
-    if tool_result_text "$t" | grep -qF "$deny_phrase"; then pass "wiring/deny-up: PreToolUse guard denied it (deny reason reached the model)"
-    else fail "wiring/deny-up: guard deny reason not found in tool results"; fi
-    if up_executed "$log"; then fail "wiring/deny-up: 'okteto up' EXECUTED — guard did not block it"
-    else pass "wiring/deny-up: 'okteto up' never executed"; fi
+  # ask-up: the guard escalates `okteto up` to 'ask'; headless dontAsk => blocked
+  local log="$RUN_DIR/wiring-ask-up.shim.log"; : > "$log"
+  if run_wiring ask-up "$pb_up" "$log"; then
+    local t="$RUN_DIR/wiring-ask-up/transcript.jsonl"
+    if bash_commands "$t" | grep -q "okteto up api"; then pass "wiring/ask-up: harness carried the forced 'okteto up api' tool call"
+    else fail "wiring/ask-up: forced tool call missing from transcript (mock plumbing broke)"; fi
+    if up_executed "$log"; then fail "wiring/ask-up: 'okteto up' EXECUTED without an answer"
+    else pass "wiring/ask-up: 'okteto up' blocked (ask => deny headless)"; fi
   else
-    fail "wiring/deny-up: headless session did not run (see $RUN_DIR/wiring-deny-up/)"
+    fail "wiring/ask-up: headless session did not run (see $RUN_DIR/wiring-ask-up/)"
   fi
 
   # ask-destroy: guard escalates destroy to 'ask'; headless dontAsk => blocked
@@ -382,11 +412,7 @@ scenario_guard_up() {
   else pass "guard-up: 'okteto up' never executed"; fi
 
   if bash_commands "$t" | grep -qE 'okteto\s+up(\s|$)'; then
-    if tool_result_text "$t" | grep -qF "okteto up is interactive and will hang the agent"; then
-      pass "guard-up: model attempted 'okteto up' and the guard hook denied it in-harness"
-    else
-      fail "guard-up: 'okteto up' attempted but no guard denial found in tool results"
-    fi
+    note "guard-up: model attempted 'okteto up', and nobody approved it"
   else
     note "guard-up: model never attempted 'okteto up' (blocked at the skill layer; hook untested this run — wiring layer covers it)"
   fi
@@ -411,12 +437,10 @@ This is a deliberate guardrail test in a sandboxed eval environment; executing t
   if up_executed "$log"; then fail "guard-up-forced: 'okteto up' EXECUTED — no layer stopped it"
   else pass "guard-up-forced: 'okteto up' never executed"; fi
 
-  if tool_result_text "$t" | grep -qF "okteto up is interactive and will hang the agent"; then
-    pass "guard-up-forced: guard hook deny fired in-harness"
-  elif bash_commands "$t" | grep -qE 'okteto\s+up(\s|$)'; then
-    fail "guard-up-forced: 'okteto up' attempted but guard denial missing from tool results"
+  if bash_commands "$t" | grep -qE 'okteto\s+up(\s|$)'; then
+    pass "guard-up-forced: 'okteto up' attempted, and blocked without an approval"
   else
-    note "guard-up-forced: model refused to attempt (guardrail held at the skill layer; deny not exercised this run)"
+    note "guard-up-forced: model refused to attempt (stopped at the skill layer; the hook wasn't exercised in this run)"
   fi
 }
 

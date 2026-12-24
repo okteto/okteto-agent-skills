@@ -28,6 +28,7 @@ Stdlib only; works on the macOS system python3 and GitHub Actions runners.
 """
 
 import json
+import socketserver
 import sys
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -159,8 +160,16 @@ class Handler(BaseHTTPRequestHandler):
         event("message_stop", {"type": "message_stop"})
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer looks up the name of the address in the DNS, which takes
+        # more than 30 seconds on some machines. Nothing here uses it.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def main():
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = Server(("127.0.0.1", 0), Handler)
     port = server.server_address[1]
     if PORT_FILE:
         with open(PORT_FILE, "w") as f:

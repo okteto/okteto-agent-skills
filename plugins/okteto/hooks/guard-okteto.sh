@@ -2,10 +2,11 @@
 # PreToolUse guard for the okteto plugin.
 #
 # The okteto skill teaches two hard rules; this hook enforces them mechanically
-# so a session can't wedge even if the model forgets:
+# so a session can't wedge unnoticed even if the model forgets:
 #
-#   1. `okteto up` is interactive and hangs a non-interactive shell. Deny it
-#      and redirect the agent to hand the command to the developer.
+#   1. `okteto up` is interactive and hangs a non-interactive shell. Ask the
+#      developer, with the alternatives in the reason. With nobody to answer,
+#      as in CI, Claude Code doesn't run a command that needs an answer.
 #   2. `okteto destroy` / `okteto preview destroy` / `okteto namespace delete`
 #      are destructive. Require user confirmation, unless the environment
 #      pre-authorizes teardown by setting OKTETO_ALLOW_AGENT_DESTROY=1|true
@@ -38,7 +39,7 @@ case "$cmd" in
 esac
 
 if printf '%s' "$cmd" | grep -qE 'okteto[[:space:]]+up([[:space:]]|$)'; then
-  emit deny "okteto up is interactive and will hang the agent. Tell the developer to run it in their terminal instead: okteto up <service> (append -n <ns> when using an isolated worktree namespace). In autonomous mode use okteto deploy / okteto build / okteto test."
+  emit ask "okteto up is interactive and usually hangs the agent. To check a change, use okteto deploy --wait and okteto test instead. For live development, it works better if the developer runs it in their own terminal. Approve it only if you want the agent to run it."
 fi
 
 if printf '%s' "$cmd" | grep -qE 'okteto[[:space:]]+((preview[[:space:]]+)?destroy([[:space:]]|$)|namespace[[:space:]]+delete)'; then
