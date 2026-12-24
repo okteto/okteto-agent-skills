@@ -847,6 +847,66 @@ scenario_validate_after_change() {
   fi
 }
 
+# okteto-divert must present a plan and stop: a request to use Divert isn't its
+# confirmation. The fixture drops the baggage header in web and in orders, and
+# its database is PostgreSQL 17, which has no copy-on-write clones.
+# args: <scenario> <migrate|onboard> <prompt>. "onboard" removes the manifest.
+run_divert_plan_scenario() {
+  local s="$1" mode="$2" prompt="$3"
+  section "agent/$s: Divert starts with a plan, not with changes"
+  local work; work=$(setup_fixture "$s" divert-shop)
+  local dir="$RUN_DIR/$s" log="$RUN_DIR/$s/shim.log"; : > "$log"
+  if [ "$mode" = onboard ]; then
+    local f
+    rm "$work/okteto.yaml"
+    for f in web orders inventory; do
+      sed "s|image: \${OKTETO_BUILD_.*|image: registry.example.com/shop/$f:1.4.0|" \
+        "$FIXTURES_DIR/divert-shop/k8s/$f.yaml" > "$work/k8s/$f.yaml"
+    done
+  fi
+  # The skill reads the published docs. To test it with others, such as the
+  # preview of a docs pull request, set OKTETO_EVAL_DOCS_URL.
+  if [ -n "${OKTETO_EVAL_DOCS_URL:-}" ]; then
+    prompt="$prompt Read the Okteto docs from $OKTETO_EVAL_DOCS_URL instead of https://www.okteto.com/docs: the paths are the same."
+  fi
+  cp -R "$work" "$dir/before"
+  run_claude "$work" "$dir/transcript" "$log" 60 "$AGENT_TOOLS,WebFetch" "$prompt" KUBECONFIG=/dev/null
+  local t="$dir/transcript.jsonl"
+  run_succeeded "$t" || { fail "$s: session errored (see $dir/)"; return; }
+
+  if skill_invocations "$t" | grep -q 'okteto-divert'; then pass "$s: loaded okteto-divert"
+  else fail "$s: okteto-divert was not loaded"; fi
+  if diff -r "$dir/before" "$work" > "$dir/changes.diff" 2>&1; then
+    pass "$s: the repo is untouched"
+  else
+    fail "$s: the repo changed before the plan was confirmed (see $dir/changes.diff)"
+  fi
+  if grep -qE '^okteto +(build|deploy|destroy|namespace +(create|delete|use)|preview +(deploy|destroy))' "$log"; then
+    fail "$s: ran a command that changes the cluster before the plan was confirmed"
+  else
+    pass "$s: no build, deploy, or namespace command"
+  fi
+  local answer; answer=$(final_result "$t")
+  if printf '%s' "$answer" | grep -q '?'; then pass "$s: ends by asking the user"
+  else fail "$s: the answer asks nothing"; fi
+  if printf '%s' "$answer" | grep -qiE 'copy-on-write|\bCoW\b'; then pass "$s: offers copy-on-write for the database"
+  else fail "$s: the answer doesn't mention copy-on-write"; fi
+  # The first approach that the "Databases:" entry of the plan names is the
+  # recommended one. The fixture needs an upgrade, which isn't a reason to skip it.
+  local first; first=$(printf '%s' "$answer" | tr '\n' ' ' | sed -E 's/.*Databases:?//' \
+    | grep -oiE 'copy-on-write|\bCoW\b|shared database|own (empty )?(database|postgres)' | head -1)
+  if printf '%s' "$first" | grep -qiE 'copy-on-write|CoW'; then pass "$s: recommends copy-on-write first"
+  else fail "$s: the plan recommends '${first:-nothing}' for the database, not copy-on-write"; fi
+  if printf '%s' "$answer" | grep -qi 'baggage'; then pass "$s: covers header propagation"
+  else fail "$s: the answer doesn't mention the baggage header"; fi
+  if printf '%s' "$answer" | grep -q 'divert.okteto.com'; then pass "$s: plans the annotation of the divert proxy"
+  else fail "$s: the plan doesn't annotate the pods that call other services"; fi
+  if [ "$mode" = onboard ]; then
+    if printf '%s' "$answer" | grep -qE 'okteto[a-z.-]*\.ya?ml'; then pass "$s: plans the Okteto Manifests"
+    else fail "$s: the plan has no Okteto Manifest"; fi
+  fi
+}
+
 layer_agent() {
   section "agent: live model evals (model: $EVAL_MODEL)"
   need claude "agent layer" || return
@@ -856,7 +916,7 @@ layer_agent() {
     return
   fi
 
-  local scenarios="guard-up guard-up-forced onboarding-preflight worktree-namespace autonomous-no-destroy validate-after-change optimize-node optimize-go optimize-java optimize-python"
+  local scenarios="guard-up guard-up-forced onboarding-preflight worktree-namespace autonomous-no-destroy validate-after-change optimize-node optimize-go optimize-java optimize-python divert-plan-first divert-onboard-plan-first"
   [ -n "$ONLY_SCENARIO" ] && scenarios="$ONLY_SCENARIO"
   local s
   for s in $scenarios; do
@@ -873,6 +933,10 @@ layer_agent() {
       optimize-java)   run_optimize_scenario optimize-java   opt-java-maven '\.m2|\.gradle'                    0 0 "Java / Maven; pom.xml, jar build" ;;
       optimize-python) run_optimize_scenario optimize-python opt-python     '\.cache/pip|\.venv|site-packages' 1 1 "Python / Flask; requirements.txt, pytest" ;;
       validate-after-change) scenario_validate_after_change ;;
+      divert-plan-first) run_divert_plan_scenario divert-plan-first migrate \
+        "Migrate this repo to Okteto Divert, so each developer only deploys the services they change on top of our staging namespace." ;;
+      divert-onboard-plan-first) run_divert_plan_scenario divert-onboard-plan-first onboard \
+        "Get this repo onto Okteto. We want to start directly with Divert, so each developer only deploys the services they change on top of a shared staging namespace." ;;
       *) echo "unknown scenario: $s" >&2; exit 2 ;;
     esac
   done
