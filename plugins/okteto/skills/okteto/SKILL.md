@@ -1,340 +1,160 @@
 ---
 name: okteto
 description: |
-  Use when a project contains okteto.yaml or okteto.yml, or when the user
-  mentions Okteto, dev environments, or an okteto command. Also use before
-  running kubectl, helm, or docker build in a repo that has an Okteto
-  manifest; when okteto up hangs or seems stuck; when parallel git worktrees
-  collide over the same environment; or when deciding whether okteto destroy
-  or okteto namespace delete is safe to run.
+  Use for any change, test, or question in a repo that has an okteto.yaml /
+  okteto.yml: implement a feature or fix a bug and prove it, deploy the
+  application, run its tests, get its URL, or share a branch in a Preview
+  Environment. Use it also before you run kubectl, helm, docker build, or a
+  local test command in such a repo, and when the user mentions Okteto, okteto
+  up, or a Namespace. Do NOT use to create or optimize the Okteto Manifest
+  (okteto-setup), to fix an environment that doesn't work (okteto-troubleshoot),
+  or to set up Divert (okteto-divert).
 license: Apache-2.0
 ---
 
-# Okteto Development Environment Skill
+# Okteto
 
-You are an AI agent working with an Okteto-powered development environment. This skill covers two modes of operation:
+The application of this repo runs in a Kubernetes cluster, in a Namespace of its own, and Okteto builds, deploys, and tests it there. This skill is the daily loop: change the code, deploy it, test it, and repeat until it passes. **A change isn't done until it runs in the cluster and its tests pass.**
 
-1. **Collaborative** -- a developer is actively working with you
-2. **Autonomous** -- you are working independently (e.g., triggered by a ticket, PR, or CI pipeline)
+## Side effects
 
-## Operating rules
+| Action | When |
+|---|---|
+| Edit the code of the task; read-only commands of `okteto` and `kubectl` | On its own |
+| `okteto namespace create`, `okteto deploy`, `okteto build`, `okteto test` in the Namespace of the session | On its own |
+| Anything that changes a Namespace that this session didn't create, such as the one of the developer or `staging` | Only if the user asks for it |
+| `okteto up` | Only if the user accepts it. See [`okteto up`](#okteto-up) |
+| Commit, push, open a pull request, deploy a Preview Environment | Only if the user or the task asks for it |
+| `okteto destroy`, `okteto namespace delete` | Ask at the end, and only for what this session created |
+| `kubectl apply`, `helm upgrade`, `docker build` | Never: everything goes through Okteto, so it knows what is deployed |
 
-These five rules prevent the most common failures. The rest of this skill elaborates on them.
+## Step 1: Read the manifest
 
-1. **Read `okteto.yaml` first.** Derive services, builds, and tests from it -- never hardcode names.
-2. **Never run `okteto up`.** It is interactive and hangs. The user runs it in collaborative mode; it has no place in autonomous mode.
-3. **Mutate the cluster only through Okteto.** Use `okteto build` and `okteto deploy` -- never local `docker build` or `kubectl apply`/`helm upgrade`. Read-only `kubectl`/`helm` (`get`, `describe`, `logs`, `events`, `helm status`) is fine for diagnostics.
-4. **One worktree = one namespace.** When working in a git worktree, create a dedicated namespace and pass `-n <ns>` on every command (see [Worktree isolation](#worktree-isolation)).
-5. **Never destroy without authorization.** `okteto destroy` and `okteto namespace delete` require explicit policy or instruction (see [Cleanup and teardown](#cleanup-and-teardown)).
+Read `okteto.yaml` or `okteto.yml` in the root of the repo. The names of the images, services, and tests come from it, never from memory:
 
-## Step 1: Discover the project
+- `build`: the images.
+- `deploy`: how the application is deployed.
+- `test`: the tests, their `profiles`, and the comment above each one, which says **when to run it**.
+- `dev`: the services that can be developed with `okteto up`.
 
-Read `okteto.yaml` in the project root. This is the source of truth for:
-- **build**: which services have container images
-- **deploy**: how services are deployed (usually Helm charts)
-- **dev**: which services support development mode, their images, sync paths, and commands
-- **test**: which test containers are available and how they run
+If the repo has no manifest, use the `okteto-setup` skill.
 
-Parse this file to understand the project's services, languages, and structure. Do not assume hardcoded service names -- always derive them from `okteto.yaml`.
+## Step 2: See if the developer has `okteto up` running
 
-## Step 2: Determine your operating mode
-
-**Collaborative mode** -- a developer is in the loop and will run interactive commands. Use this when:
-- A user is chatting with you in an IDE or terminal
-- Someone asks you to help debug, set up, or develop a service
-
-**Autonomous mode** -- you are operating independently end-to-end. Use this when:
-- Triggered by a ticket (Jira, Linear, GitHub Issue, etc.)
-- Running as part of a CI/CD pipeline
-- No human is expected to intervene during execution
-
----
-
-## Collaborative mode
-
-### Environment setup
-
-1. **Check prerequisites**: Run `okteto version` and `okteto context show`
-2. **Isolate the worktree** (if applicable): if this is a git worktree, create a namespace per [Worktree isolation](#worktree-isolation) and add `-n <ns>` to every command below
-3. **Deploy**: Run `okteto deploy --wait` to build images and deploy all services
-4. **Show endpoints**: Run `okteto endpoints` to display the public URLs
-5. **Guide the user** to start development on a specific service with `okteto up <service>`
-
-### The `okteto up` rule
-
-**`okteto up` is interactive and MUST be run by the user in their terminal.** It opens a shell inside the development container with live file sync. Never run it yourself -- not as a background task, not with `&`, not at all. Instead, tell the user:
-
-```
-Run this in your terminal: okteto up <service>
-```
-
-If you are isolating a worktree (see [Worktree isolation](#worktree-isolation)), include the namespace so they attach to the right environment:
-
-```
-Run this in your terminal: okteto up <service> -n <ns>
-```
-
-### Working with the developer
-
-Once the user has `okteto up <service>` running:
-
-- **Run diagnostics**: `okteto exec -- <command>` to execute commands in the dev container
-- **Read synced files**: Use the Read tool to examine code syncing to the cluster
-- **Analyze pasted output**: When the user hits an error, they can paste terminal output
-- **Check logs**: `okteto logs <service>` for container logs
-- **Run tests**: `okteto test <test-name>` for test containers defined in okteto.yaml
-
-You are facilitating their workflow, not trying to observe their terminal session.
-
-### Debugging patterns
-
-| Situation | Action |
-|-----------|--------|
-| User asks to run tests | `okteto exec -- make test` or language-appropriate command |
-| User pastes an error | Read relevant code, analyze, suggest fix |
-| User asks "why is this failing?" | Run diagnostics via `okteto exec` |
-| User makes source code changes | Changes auto-sync; help them run next steps |
-| User changes a build input (Dockerfile, dependencies, `okteto.yaml`) | Nothing syncs -- rebuild and verify (see [When a change needs a rebuild](#when-a-change-needs-a-rebuild-not-a-sync)) |
-| User asks to run e2e tests | `okteto test <test-name>` from okteto.yaml |
-
-### When a change needs a rebuild, not a sync
-
-File sync only covers what the running container reads at runtime. It does **not** cover anything baked into the image at build time. After changing any of these, the environment is stale until you rebuild:
-
-- `Dockerfile` or `.dockerignore`
-- dependency manifests (`go.mod`/`go.sum`, `package.json`, `requirements.txt`, `pom.xml`, ...)
-- compiled binaries, or anything produced by a build step
-- `okteto.yaml` itself
-
-Rebuild and confirm it works:
+It changes how you work, so look before the first deploy:
 
 ```bash
-okteto build <service>      # rebuild the image through the Okteto Build Service
-okteto deploy --wait        # redeploy with the new image
+find ~/.okteto -maxdepth 3 -name okteto.pid -exec sh -c 'kill -0 "$(cat "$1")" 2>/dev/null && echo "$1"' _ {} \;
 ```
 
-If `okteto.yaml` changed, run `okteto validate` **before** deploying -- a bad manifest fails mid-deploy and leaves the environment half-updated:
+Each line, `~/.okteto/<namespace>/<service>/okteto.pid`, is an active session. It counts if the service is in the `dev` section of this repo.
+
+**If there is one, only edit the code.** The files synchronize with the container, and the application reloads. Don't build, deploy, or create a Namespace: a deploy interrupts the session of the developer. Then:
+
+- Check the result in the endpoint of that Namespace, or with `kubectl logs deploy/<service> -n <ns> --tail 100`.
+- Run a command in the container with `okteto exec -n <ns> <service> -- <command>`, such as one test.
+- A change in the Dockerfile, the dependencies, or the manifest doesn't synchronize. Tell the developer that it needs `okteto down` and a deploy, and let them decide when.
+
+**If there is none**, continue with the loop.
+
+## Step 3: One Namespace for the session
+
+The start message of the session gives you its name, `<branch>-<session>`, such as `fix-login-3f9a1c`. Without that message, use the name of the branch and 6 random characters, and generate it only once: lowercase letters, numbers, and `-`, with 63 characters at most.
 
 ```bash
-okteto validate
-okteto deploy --wait
+okteto namespace create <ns> --use=false
 ```
 
-**Do this without being asked.** A Dockerfile that builds on your machine can still fail in the Build Service -- a file excluded by `.dockerignore`, a missing `go.sum`, a tool version the base image cannot satisfy -- and the only way to find out is to build it. Report the outcome: endpoints on success, the error and your fix on failure. Iterate until it deploys.
+**Pass `-n <ns>` to every `okteto` and `kubectl` command**, except `okteto validate`, which only reads the file. The current Namespace is the same for the whole computer: with `okteto namespace use`, you'd change it for the developer and for other agents. If the user names another Namespace, use that one.
 
-**REQUIRED SUB-SKILL:** For a broken or unhealthy environment -- CrashLoopBackOff, OOMKilled, ImagePullBackOff, pods stuck in Pending, deploy failures, or file sync not working -- use the okteto-debugging skill. It has the full triage algorithm and a playbook per failure mode.
+If it fails because of a limit of Namespaces, show the message and ask which one to use. Don't delete any.
 
----
-
-## Autonomous mode
-
-When operating without a developer in the loop, you own the full lifecycle: environment setup, code changes, validation, and reporting. Do not use `okteto up` -- it is interactive and requires a human. Instead, use `okteto deploy` for full environments and `okteto test` for validation.
-
-### Workflow
-
-1. **Understand the task**: Read the ticket/issue to understand what needs to change and the acceptance criteria.
-
-2. **Deploy an environment**:
-   - Run `okteto context show` to verify cluster connection and see the active namespace
-   - If this run is one of several parallel branches/worktrees, create an isolated namespace first (see [Worktree isolation](#worktree-isolation)) and pass `-n <ns>` on every command below
-   - Run `okteto deploy --wait` to spin up all services
-   - Run `okteto endpoints` to capture the live URLs for later validation
-
-3. **Make code changes**: Edit the relevant source files based on the task requirements. Use the Read tool, Grep, and Glob to explore the codebase. Inspect the service directories and `okteto.yaml` to understand service structure.
-
-4. **Rebuild and redeploy changed services**:
-   - If `okteto.yaml` was modified, run `okteto validate` **before** deploying -- a bad manifest fails mid-deploy and leaves the environment half-updated
-   - Run `okteto build <service>` to rebuild only the changed service image
-   - Run `okteto deploy --wait` to redeploy with the updated image
-   - Alternatively, if only one service changed, target it: `okteto build <service> && okteto deploy --wait`
-   - Do this after **any** change to a build input -- Dockerfile, `.dockerignore`, dependency manifest, `okteto.yaml` -- not just source code. Nothing syncs in autonomous mode; the environment is stale until you redeploy.
-
-5. **Validate**:
-   - Run `okteto test <test-name>` for each test container in okteto.yaml
-   - Run `okteto endpoints` and use curl or similar to smoke-test the live endpoints
-   - Check `okteto logs <service> --since 5m` for errors in the changed services
-
-6. **Iterate if tests fail**:
-   - Read test output and logs to diagnose the failure
-   - Fix the code, rebuild, redeploy, and re-test
-   - Repeat until all tests pass
-
-7. **Report results**: Summarize what was changed, what tests passed, and provide the live environment URL for review. Include any relevant log output or test artifacts.
-
-8. **Clean up**: Follow the rules in the [Cleanup and teardown](#cleanup-and-teardown) section below. Do not destroy without explicit authorization or a predefined cleanup policy.
-
-### Autonomous example
+## Step 4: The loop
 
 ```
-Trigger: Jira ticket "PROJ-123: Add rate limiting to /api/rentals endpoint"
-
-Agent actions (worktree on branch proj-123, isolated namespace ns=proj-123):
-  1. Read ticket for requirements and acceptance criteria
-  2. okteto namespace create proj-123  -> isolated namespace for this worktree
-  3. okteto deploy --wait -n proj-123  -> full environment running
-  4. Read okteto.yaml, explore api/ directory
-  5. Edit api/handlers/rentals.go      -> implement rate limiting
-  6. Edit api/handlers/rentals_test.go  -> add unit tests
-  7. okteto build api -n proj-123      -> rebuild the api service image
-  8. okteto deploy --wait -n proj-123  -> redeploy with changes
-  9. okteto test e2e -n proj-123       -> run e2e test suite
-  10. okteto logs api --since 5m -n proj-123  -> check for runtime errors
-  11. curl the live endpoint to verify rate limiting behavior
-  12. Commit changes, open PR
-  13. Report back to PROJ-123: changes made, tests passing, PR link, live URL
+change the code → okteto deploy → okteto test → fix → …until it passes
 ```
 
-(On a single non-worktree checkout, drop the `okteto namespace create` step and the `-n` flags -- the context's default namespace is fine.)
+1. **Change the code**, and add or update its unit test.
+2. **Deploy:**
 
----
+   ```bash
+   okteto deploy -n <ns> --wait --log-output plain
+   ```
 
-## Worktree isolation
+   It builds only the images whose code changed, so you don't need `okteto build` first. If you changed the manifest, run `okteto validate` before. The first deploy takes longer: give the command enough time, `--timeout 15m` for a large application, and don't start another one meanwhile. If you can, run it in the background, and look at `kubectl get pods -n <ns>` after a minute: a pod in `ImagePullBackOff` or `CrashLoopBackOff` doesn't fix itself, so don't wait for the timeout.
+3. **Test:**
 
-An Okteto **namespace** is the unit of isolation -- it holds everything `okteto deploy` creates. The namespace comes from your active Okteto context (`~/.okteto`), which is **global to the machine**, not per-directory. That matters the moment you work in more than one checkout at once.
+   ```bash
+   okteto test -n <ns> --log-output plain
+   ```
 
-A single primary checkout (not a worktree) can use its context's default namespace -- no `-n` needed, and you can skip this section. Only reach for a dedicated namespace when parallel checkouts or worktrees would otherwise collide. The rest of this skill omits `-n` for brevity; **add it to every command when you are isolating a worktree.**
+   It runs the tests **without a profile**: the ones of every iteration. They use the files of your working tree, but not a new image: after a change in the Dockerfile or in the dependencies, deploy first. If the tests don't need the application, run them before the deploy, because they're faster.
+4. **If it fails, find out why before you change anything.** Read the whole error. To repeat only the case that fails, replace the command of that test:
 
-### One worktree = one namespace
+   ```bash
+   okteto test <test> -n <ns> --log-output plain -- <command for one case>
+   ```
 
-If you are working in a **git worktree** (or any second checkout of the same repo), you share the *same `okteto.yaml`* as the other worktrees -- same Helm releases, same resource names. If two worktrees deploy into the same namespace:
-- the second `okteto deploy` **overwrites** the first's environment,
-- `okteto endpoints` / `okteto logs` return the wrong worktree's data,
-- an `okteto destroy` in one worktree **tears down the other's environment**.
+   For example, `okteto test unit -n <ns> -- go test -run TestLogin ./auth/...`. It takes seconds, and it uses the same image and caches. For a line with `&&`, pipes, or variables, use `--command "<line>"` instead of `--`, which runs one program with its arguments. When it passes, **run the complete `okteto test` again**: the short command isn't the proof.
+5. **When the change is done, run the other tests** at the moment that their comment says, with `okteto test --profile <name>`. The end-to-end tests usually go before opening the pull request.
+6. **Look at the application:** open an endpoint of `okteto endpoints -n <ns>`, and check what you changed, not only that it answers `200`.
 
-Give each worktree its own namespace so the separation is complete.
+After three attempts with the same error, stop and explain what you know. If a pod doesn't start, the deploy hangs, or something fails and the code isn't the reason, use the `okteto-troubleshoot` skill.
 
-**Detect a worktree** (when in doubt, check):
+A test that also fails without your change isn't part of your task. Prove it, tell the user, and continue. Never delete, skip, or weaken a test to make it pass.
+
+## Step 5: Report
+
+- What changed, in one or two sentences.
+- **Tests:** each one that ran, with its result, and the ones that didn't run, with the reason.
+- **Endpoints**, from `okteto endpoints -n <ns>`.
+- **Namespace:** `<okteto URL>/spaces/<ns>`. `okteto context show` has the URL.
+
+Then ask whether to delete the Namespace. If the answer is yes:
 
 ```bash
-git rev-parse --git-common-dir   # differs from `git rev-parse --git-dir` -> you are in a linked worktree
-git worktree list                # shows all worktrees of this repo
-git branch --show-current        # the branch is a good basis for the namespace name
+okteto namespace delete <ns>
 ```
 
-**Derive the namespace name** from the branch (or worktree directory). Okteto namespace names must be lowercase alphanumeric and `-`, start and end with an alphanumeric character, and be at most 63 characters (regex `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`):
+It also runs the `destroy` commands of the manifest, as they are in the main branch of the repo. If your branch changes them, run `okteto destroy -n <ns>` first. Never delete a Namespace that this session didn't create.
 
-```bash
-# branch "feat/Rate_Limiting" -> "feat-rate-limiting"
-ns=$(git branch --show-current | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g; s/^-*//; s/-*$//' | cut -c1-50)
-```
+## `okteto up`
 
-If your team has a naming convention (e.g. `agent-<branch>` or `<user>-<branch>`), follow it.
+`okteto up <service>` replaces a service with a container that synchronizes the files, reloads the application, and accepts a debugger. It's for people: you don't need it, because the loop above builds and deploys what you change.
 
-### Create once, then pass `-n` on every command
+- If the user wants hot reload, a debugger, or a shell, give them the command for **their** terminal: `okteto up <service> -n <ns>`.
+- It's interactive, so in your shell it usually hangs. Run it only if the user asks you to, when nobody else has a session on that service: in the background, with `--log-output plain`, and with a `.stignore` in the folder, because without it the CLI asks for it and waits. End always with `okteto down <service> -n <ns>`.
 
-```bash
-okteto namespace create <ns>     # creates it; reports if it already exists
-```
+## Share a branch
 
-Then **pass `-n <ns>` on every Okteto command for the rest of the session**:
+A [Preview Environment](https://www.okteto.com/docs/previews/) deploys a branch that is pushed, for other people to open it. For your own work, use the Namespace of the session. If the CI of the repo already deploys one for each pull request, open the pull request and let the CI do it. To deploy one by hand, follow [`references/previews.md`](references/previews.md).
 
-```bash
-okteto deploy --wait -n <ns>
-okteto build <service> -n <ns>
-okteto endpoints -n <ns>
-okteto logs <service> -n <ns>
-okteto test <name> -n <ns>
-okteto destroy -n <ns>
-```
+## Without anybody to answer
 
-**Do not use `okteto namespace use <ns>` to isolate worktrees.** It switches the *active* namespace in the shared global context, which races with any other worktree or agent on the same machine -- silently redirecting their commands too. The `-n` flag is per-invocation and never mutates shared state, so it is safe under concurrency. (`okteto namespace use` is fine only when you have a single checkout and nothing else is running against the same context.)
+In CI, or in a session started from a ticket, follow the same loop. Work in a branch, run also the tests of the profiles, and open a pull request with the report if the task asks for it. Leave the Namespace, so people can see the result, and write in the report the command that deletes it. Delete it only if the task or the rules of the repo say so.
 
----
+## Commands
 
-## Cleanup and teardown
+| Command | For |
+|---|---|
+| `okteto deploy -n <ns> --wait` | Build what changed, and deploy |
+| `okteto test -n <ns>` | The tests of every iteration |
+| `okteto test -n <ns> --profile <name>` | Also the tests of that profile. It can't be combined with the name of a test |
+| `okteto test <test> -n <ns> -- <command>` | One test with another command, to repeat one case |
+| `kubectl logs deploy/<service> -n <ns> --since 5m` | Logs of the application. `okteto logs` never ends, because it always follows them: it's for the terminal of the developer |
+| `okteto endpoints -n <ns>` | URLs |
+| `okteto build <image> -n <ns> --progress plain` | Only one image, to see the complete output of a build that fails |
+| `okteto validate` | Syntax of the manifest |
+| `okteto context show` | The Okteto instance, and the current Namespace |
+| `okteto exec -n <ns> <service> -- <command>` | A command in the container of `okteto up`. Without a session, it fails |
 
-Tearing down an environment is as important as standing one up. Get the command right, and get the authorization right.
+`kubectl get`, `describe`, `logs`, and `events` are fine to look, always with `-n <ns>`. Profiles and commands after `--` need the Okteto CLI 3.26 or later.
 
-### Pick the right command
+## Common mistakes
 
-| Command | What it does | When to use |
-|---------|--------------|-------------|
-| `okteto down` | Exits dev mode for one service; restores the original deployment. **Does not destroy the environment.** | The developer is done iterating on a service but wants the environment to keep running. |
-| `okteto destroy` | Tears down every resource created by `okteto deploy` in the current namespace. **Destructive.** | The environment is no longer needed and teardown is authorized. |
-| `okteto namespace delete <name>` | Deletes an entire namespace and everything in it. **Very destructive.** | Only for a namespace the agent itself created for an isolated worktree (see [Worktree isolation](#worktree-isolation)), or with explicit user instruction. **Never** for a shared or pre-existing namespace as cleanup from a task. |
-
-A common mistake is reaching for `okteto destroy` when the user only wanted to exit dev mode. If in doubt, `okteto down` is the safe choice.
-
-### Tearing down an isolated worktree namespace
-
-If you created a dedicated namespace for a worktree (see [Worktree isolation](#worktree-isolation)), that namespace is yours to remove once the work is done and the worktree is going away:
-
-```bash
-okteto destroy -n <ns>           # remove the deployed resources
-okteto namespace delete <ns>     # then remove the now-empty namespace you created
-```
-
-This is the one case where `okteto namespace delete` is appropriate without a separate instruction -- you created it, so you own its teardown. It does **not** override the rule below for namespaces you did *not* create.
-
-### Collaborative mode
-
-Do not run `okteto destroy` yourself. Surface it as a suggestion and let the developer run it:
-
-```
-You're done with this environment. To tear it down, run:
-  okteto destroy
-```
-
-`okteto down` is fine for the agent to run when the developer has clearly finished with a service.
-
-### Autonomous mode
-
-Run `okteto destroy` only when one of these is true:
-
-- The task explicitly authorizes cleanup (e.g., "destroy the environment when the PR is merged")
-- There is a predefined cleanup policy documented in the repo's `CLAUDE.md` or the ticket
-- The environment is ephemeral and owned by the pipeline (e.g., a per-run preview environment)
-
-If none of those apply, leave the environment running and note in the report that it is still up, with the command the caller would use to tear it down. It is always safer to leave a running environment than to destroy one that someone else depended on.
-
-### Never do this
-
-- Delete a namespace you did not create
-- Destroy a shared or named environment (e.g., `staging`, `dev`) without explicit instruction
-- Treat `okteto destroy` as a recovery step when something goes wrong — diagnose first
-
----
-
-## Discovering dev commands
-
-Look at the `dev` section of `okteto.yaml` for each service. The `command` field tells you how the service starts:
-
-- If `command: bash` -- the service needs manual build/start (check for Makefile, package.json, pom.xml in the service directory)
-- If `command: yarn start` or `command: mvn spring-boot:run` -- the service auto-starts in dev mode
-- Check for `Makefile`, `package.json`, `pom.xml`, or `go.mod` in the service directory to determine available commands
-
-## CLI quick reference
-
-| Command | Collaborative | Autonomous | Purpose |
-|---------|:---:|:---:|---------|
-| `okteto deploy --wait` | Agent | Agent | Build images and deploy all services |
-| `okteto build <service>` | Agent | Agent | Build and push a single service image |
-| `okteto up <service>` | **User only** | **Never** | Start interactive dev container |
-| `okteto down` | Agent/User | N/A | Stop dev mode, restore deployment |
-| `okteto exec -- <cmd>` | Agent | N/A | Run command in active dev container |
-| `okteto logs <service>` | Agent | Agent | View container logs |
-| `okteto endpoints` | Agent | Agent | List public URLs |
-| `okteto test <name>` | Agent | Agent | Run a test container from okteto.yaml |
-| `okteto destroy` | User | With policy | Tear down all resources |
-| `okteto doctor` | Agent | Agent | Generate a diagnostic bundle |
-| `okteto status` | Agent | N/A | Check file sync progress |
-| `okteto validate` | Agent | Agent | Validate okteto.yaml manifest syntax |
-| `okteto context show` | Agent | Agent | Verify cluster and namespace |
-| `okteto namespace create <ns>` | Agent | Agent | Create an isolated namespace for a worktree |
-| `okteto namespace list` | Agent | Agent | List namespaces you have access to |
-| `okteto namespace delete <ns>` | User | Self-created only | Delete a namespace (only one you created) |
-
-**`-n <ns>` flag:** every command above (`deploy`, `build`, `up`, `down`, `exec`, `logs`, `test`, `endpoints`, `destroy`) accepts `-n <ns>` to target a specific namespace without changing the active context. Use it -- not `okteto namespace use` -- to isolate a worktree (see [Worktree isolation](#worktree-isolation)).
-
-## Common mistakes to avoid
-
-- **Running `okteto up` in autonomous mode**: There is no human to interact with the shell. Use `okteto deploy` + `okteto build` + `okteto test` instead.
-- **Running `okteto up` as the agent in collaborative mode**: It is interactive. Always tell the user to run it.
-- **Forgetting to deploy first**: Run `okteto deploy` before any validation or testing.
-- **Not specifying the service**: With multiple services, always specify which one.
-- **Using kubectl/helm to change the cluster**: Mutations (`kubectl apply`, `kubectl delete`, `helm upgrade`, ...) must go through `okteto deploy` so Okteto can track resources. Read-only kubectl/helm for diagnostics is fine.
-- **Building Docker images locally**: Use `okteto build` to leverage the Okteto Build Service.
-- **Hardcoding service names**: Always read `okteto.yaml` to discover services.
-- **Destroying without authorization**: In autonomous mode, do not run `okteto destroy` unless there is an explicit cleanup policy or instruction.
-- **Sharing one namespace across worktrees**: Two worktrees deploying into the same namespace overwrite each other and a `destroy` in one wipes the other. Give each worktree its own namespace (see [Worktree isolation](#worktree-isolation)) and pass `-n <ns>` on every command.
-- **Using `okteto namespace use` to isolate concurrent work**: It mutates the global active context and races with other worktrees/agents. Use the per-command `-n <ns>` flag instead.
+- **Running the tests on the laptop**, and calling it done. They run with other versions and without the services of the application.
+- **Forgetting `-n`.** The command goes to the current Namespace of the developer.
+- **Deploying while the developer has `okteto up` running.**
+- **Using `localhost`, or only the name of a service, in a test.** The tests run in the cluster, but in another Namespace: use `http://api.${OKTETO_NAMESPACE}:8080`.
+- **`okteto destroy` to fix a deploy that fails.** Deploy again: it updates what is there.
