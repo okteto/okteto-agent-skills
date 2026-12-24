@@ -1,6 +1,16 @@
 # Conventions
 
-How to write each section of the Okteto Manifest and the ignore files. The language guides, such as [Okteto with Go](https://www.okteto.com/docs/application-environments/develop/golang/), have complete examples, and the [Okteto Manifest reference](https://www.okteto.com/docs/reference/okteto-manifest/) has every field. Check what you write with `okteto validate`, which has the schema: don't look for it on the disk.
+How to write each section of the Okteto Manifest and the ignore files. The language guides, such as [Okteto with Go](https://www.okteto.com/docs/application-environments/develop/golang/), have complete examples, and the [Okteto Manifest reference](https://www.okteto.com/docs/reference/okteto-manifest/) has every field. Check what you write with `okteto validate`: it knows the schema, so don't look for it on the disk.
+
+| Section | Its fields |
+|---|---|
+| `build.<image>` | `args`, `context`, `depends_on`, `dockerfile`, `image`, `secrets`, `target` |
+| `deploy` | A list of commands, or `commands`, `compose`, `context`, `divert`, `endpoints`, `image`, `remote` |
+| `destroy` | A list of commands, or `commands`, `context`, `image`, `remote` |
+| `test.<test>` | `artifacts`, `caches`, `commands`, `context`, `depends_on`, `hosts`, `image`, `profiles`, `skipIfNoFileChanges` |
+| `dev.<service>`, the usual ones | `command`, `container`, `environment`, `envFiles`, `forward`, `image`, `initContainer`, `persistentVolume`, `probes`, `resources`, `reverse`, `secrets`, `securityContext`, `selector`, `services`, `sync`, `volumes`, `workdir` |
+
+The other sections are `name`, `icon`, `dependencies`, and `external`.
 
 The examples are a starting point. When a repo already does something in another way that works, keep it.
 
@@ -105,7 +115,9 @@ Propose a copy without them, `compose.okteto.yaml`, and leave the original as it
 - **Profiles:** no profile for what runs in every iteration. A profile name has letters, numbers, `_`, `.`, and `-`. A test without a profile can't have in `depends_on` a test with a profile that isn't enabled.
 - **Write above each test when to run it**, as in the example.
 - **The exit code decides.** With a pipe, such as `npm test | tee report.txt`, use `bash -o pipefail -c`, or a failure passes as a success.
-- **The tests reach the deployed services by name:** `postgresql:5432`, not `localhost`.
+- **A test has no `environment` field**, and it doesn't get the variables of the application. Set the ones that it needs in its command, `DATABASE_URL=postgres://postgresql.${OKTETO_NAMESPACE}:5432/test npm test`, or with `ENV` in the `dev` stage. The values that are secrets come from the variables of Okteto.
+- **A test that needs a database** needs the application deployed too, so it isn't a unit test: give it a profile, or say in its comment that `okteto deploy` goes first. Use another database than the one of the application if the tests delete the data.
+- **The tests reach the deployed services with their Namespace:** `postgresql.${OKTETO_NAMESPACE}:5432`. Only `postgresql` doesn't resolve, because the tests run in another Namespace of the cluster, and `localhost` is the container of the test.
 
 ## Dev
 

@@ -68,7 +68,7 @@ Then stop and wait.
 ### What they get
 
 - `okteto deploy` builds and deploys **from the cluster**, so nobody installs `helm`, `kubectl`, or the compilers, and it works the same on a laptop, in CI, and for a coding agent.
-- `okteto test` runs the tests **in the cluster**, next to the application: they reach private services by name, and they keep their dependencies between runs.
+- `okteto test` runs the tests **in the cluster**, next to the application: they reach its private services, and they keep their dependencies between runs.
 
 ### The questions
 

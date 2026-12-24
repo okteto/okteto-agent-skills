@@ -96,7 +96,7 @@ change the code → okteto deploy → okteto test → fix → …until it passes
    okteto test <test> -n <ns> --log-output plain -- <command for one case>
    ```
 
-   For example, `okteto test unit -n <ns> -- go test -run TestLogin ./auth/...`. It takes seconds, and it uses the same image and caches. When it passes, **run the complete `okteto test` again**: the short command isn't the proof.
+   For example, `okteto test unit -n <ns> -- go test -run TestLogin ./auth/...`. It takes seconds, and it uses the same image and caches. For a line with `&&`, pipes, or variables, use `--command "<line>"` instead of `--`, which runs one program with its arguments. When it passes, **run the complete `okteto test` again**: the short command isn't the proof.
 5. **When the change is done, run the other tests** at the moment that their comment says, with `okteto test --profile <name>`. The end-to-end tests usually go before opening the pull request.
 6. **Look at the application:** open an endpoint of `okteto endpoints -n <ns>`, and check what you changed, not only that it answers `200`.
 
@@ -156,5 +156,5 @@ In CI, or in a session started from a ticket, follow the same loop. Work in a br
 - **Running the tests on the laptop**, and calling it done. They run with other versions and without the services of the application.
 - **Forgetting `-n`.** The command goes to the current Namespace of the developer.
 - **Deploying while the developer has `okteto up` running.**
-- **Using `localhost`** to reach another service from a test. Use its name: `http://api:8080`.
+- **Using `localhost`, or only the name of a service, in a test.** The tests run in the cluster, but in another Namespace: use `http://api.${OKTETO_NAMESPACE}:8080`.
 - **`okteto destroy` to fix a deploy that fails.** Deploy again: it updates what is there.

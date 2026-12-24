@@ -38,7 +38,7 @@ if [ -n "$short" ]; then
   fi
 fi
 
-echo "This project uses Okteto (manifest found at the repo root). Use the okteto skill for environment work, and treat Okteto as part of the definition of done: after implementing a change, verify it in an Okteto environment ('okteto deploy --wait', then 'okteto test'). Read okteto.yaml to discover the services and the tests. 'okteto up' is interactive: the developer runs it in their terminal."
+echo "This project uses Okteto (manifest found at the repo root). Load the okteto skill before you change or test the code, and treat Okteto as part of the definition of done: verify each change in an Okteto environment ('okteto deploy --wait', then 'okteto test'). Don't install dependencies or run the tests of the project on this computer: 'okteto test' runs them in the cluster. Read okteto.yaml to discover the services and the tests. 'okteto up' is interactive: the developer runs it in their terminal."
 if [ -n "$ns" ]; then
   # A session that created the manifest already has a Namespace of its own.
   echo "The Okteto Namespace of this session is '$ns', unless this conversation already created another one: then continue with that one. Create it before the first deploy, not before, with 'okteto namespace create $ns --use=false', and pass '-n $ns' to every okteto and kubectl command. If the developer has 'okteto up' running, work in their Namespace instead."

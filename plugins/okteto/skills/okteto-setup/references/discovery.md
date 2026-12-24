@@ -59,7 +59,7 @@ Find every kind of test, and what each one needs:
 | It needs | Usually | In Okteto |
 |---|---|---|
 | Only the code | Lint, unit | No profile |
-| A database or a broker | Integration | A profile, and the services that `okteto deploy` creates, reached by name |
+| A database or a broker | Integration | A profile, and the services that `okteto deploy` creates, reached as `<service>.${OKTETO_NAMESPACE}` |
 | Docker in the machine, such as Testcontainers | Integration | Point the tests to the deployed services. If they can't change, ask before you plan more |
 | The application running | End to end | A profile, and the endpoint as a variable |
 

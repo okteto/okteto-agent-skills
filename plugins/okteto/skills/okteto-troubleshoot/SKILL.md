@@ -26,7 +26,8 @@ Find the cause before you change anything. Each step of this skill reads somethi
 | `okteto deploy` in the Namespace of the developer | Ask first |
 | `okteto up --reset`, `okteto down` | Ask first: they interrupt the session of the developer |
 | `okteto down -v` | Ask first, and say that it **deletes the volume** of the Development Container, with its caches and the files that only exist there |
-| `okteto destroy`, `kubectl delete`, `kubectl edit`, `kubectl exec` that changes something | Never as a fix |
+| `kubectl delete pod`, only for a pod of a StatefulSet that is stuck, see [Image](#image) | On its own in a Namespace that this session created. In others, ask first |
+| `okteto destroy`, any other `kubectl delete`, `kubectl edit`, `kubectl exec` that changes something | Never as a fix |
 
 ## Step 1: The Namespace and the cluster
 
@@ -99,6 +100,8 @@ kubectl describe pod <pod> -n <ns>
 - **`not found`, and it's in the Okteto Registry:** the image wasn't built, or the reference is an old one. Deploy again, and check that the deploy uses `${OKTETO_BUILD_<NAME>_IMAGE}`.
 - **`not found`, in another registry:** the version doesn't exist. Check it in the registry.
 - **`unauthorized` or `denied`:** a private registry. An Admin sets its credentials in Okteto, see [Registry Credentials](https://www.okteto.com/docs/admin/registry-credentials/).
+- **`media type … is no longer supported`:** the image is too old for the cluster. Use a newer version of it.
+- **You fixed the image of a StatefulSet, and the pod still has the old one:** Kubernetes doesn't replace a pod that never got ready. Compare `kubectl get pod <pod> -n <ns> -o jsonpath='{.spec.containers[*].image}'` with the manifest. It needs `kubectl delete pod <pod> -n <ns>`, which keeps the volume.
 - **`toomanyrequests`:** the limit of Docker Hub. It's fixed with the same credentials.
 
 ## Pending
@@ -119,7 +122,7 @@ Follow the request from the outside to the inside, and stop where it fails:
 3. **Port:** the `targetPort` of the Service is the port where the process listens, and on `0.0.0.0`. An application that listens on `127.0.0.1` is only reachable from its own pod.
 4. **Application:** `kubectl logs deploy/<service> -n <ns> --since 10m`, or `statefulset/<service>`. Don't use `okteto logs`: it follows the logs and never ends. Look for errors that connect to other services: a wrong name, `localhost`, or credentials.
 
-A test that can't reach a service follows the same list, from step 2. It needs the name of the Service, and its Namespace has to be the one that has the application.
+A test that can't reach a service follows the same list, from step 2. Look first at the address: the tests run in another Namespace of the cluster, so `api` doesn't resolve, and `api.${OKTETO_NAMESPACE}` does.
 
 ## Step 3: Prove the cause
 
