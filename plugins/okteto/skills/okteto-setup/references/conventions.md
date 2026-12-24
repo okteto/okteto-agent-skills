@@ -57,7 +57,7 @@ With several services, repeat the pattern with a `dev` image for each one, such 
 
 - **Two stages in one Dockerfile:** `dev`, with the compiler and the tools to test and reload, and `prod`, with only what runs. `depends_on` builds `dev` first, so `prod` reuses its layers.
 - **If the repo already has a Dockerfile**, add the `dev` stage and the cache mounts to it, and show the diff. Don't change the result of the production stage. If the team doesn't want to touch it, write a `Dockerfile.dev`.
-- **Official images, with a version:** `golang:<version>-trixie`, not `latest`. A moving tag pulls the image again and breaks builds without a change in the repo. For the images of the team, keep the ones they use.
+- **Official images, with a version:** `golang:<version>-trixie`, not `latest`. A moving tag pulls the image again and breaks builds without a change in the repo. For the images of the team, keep the ones they use. The same for the tools that you install, such as `air`: if no file of the repo has their version, look for the current one, and write it.
 - **From what changes least to what changes most:** system packages, tools, dependencies, code.
 - **Copy the dependency files before the code**, when the tool can install with only them. A change in the code then doesn't install them again.
 - **Copy specific paths.** `COPY . .` is fine only with an allowlist in `.dockerignore`, because then the context has only what the build reads.

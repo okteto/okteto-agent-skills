@@ -34,12 +34,13 @@ The starting point is one of these two:
 
 ## Operating rules
 
-1. **One plan, one confirmation.** Steps 1 and 2 are read-only. "Set this repo up" asks for a plan, it doesn't confirm it. After the confirmation, apply the whole plan without asking at each step. Stop and ask again only if the plan changes.
-2. **Trace everything to the repo.** Every service, version, port, path, and command comes from a file. Mark in the plan what you deduced. Never invent a version.
-3. **Validate each step before the next one.** A manifest that passes `okteto validate` proves only its syntax. If a step fails, show the error of the CLI as it is, fix it within the plan, and run it again.
-4. **Work in one Namespace, and name it in every command.** Use the one that the session start message gives you. Without it, use `<branch>-<6 random characters>`, and generate it only once. Create it with `okteto namespace create <ns> --use=false`, and pass `-n <ns>` to every `okteto` and `kubectl` command, except `okteto validate`, which only reads the file. This way you never change or use the current Namespace of the user.
-5. **Ask for plain output:** `okteto build --progress plain`, and `--log-output plain` in the other commands.
-6. **Don't print secrets.** When a variable is missing, name it, and let the user set it in the Okteto UI or in their CI.
+1. **Change nothing before the user confirms the plan.** Steps 1 and 2 are read-only: no file edits, no new files, and no `okteto namespace create`, `okteto build`, `okteto deploy`, or `okteto test`. Every request starts with the plan, also a direct one, such as "fix the manifest" or "make it faster", and also when the change looks small or obvious: it asks for the result, and the user hasn't seen yet what changes in their repo.
+2. **One confirmation is enough.** After it, apply the whole plan without asking at each step. Stop and ask again only if the plan changes.
+3. **Trace everything to the repo.** Every service, version, port, path, and command comes from a file. Mark in the plan what you deduced. Never invent a version.
+4. **Validate each step before the next one.** A manifest that passes `okteto validate` proves only its syntax. If a step fails, show the error of the CLI as it is, fix it within the plan, and run it again.
+5. **Work in one Namespace, and name it in every command.** Use the one that the session start message gives you. Without it, use `<branch>-<6 random characters>`, and generate it only once. The plan only has its name: create it after the confirmation, with `okteto namespace create <ns> --use=false`. Pass `-n <ns>` to every `okteto` and `kubectl` command, except `okteto validate`, which only reads the file. This way you never change or use the current Namespace of the user.
+6. **Ask for plain output:** `okteto build --progress plain`, and `--log-output plain` in the other commands.
+7. **Don't print secrets.** When a variable is missing, name it, and let the user set it in the Okteto UI or in their CI.
 
 ## Step 1: Analyze the repo
 
@@ -55,19 +56,28 @@ Then check the CLI and the context: `okteto version` (3.26 or later, for test pr
 
 ## Step 2: Present the plan, with its questions
 
-Send **one message** with a short explanation, the questions, and the complete plan, which assumes your recommendations. Ask only what the repo doesn't answer.
+Send **one message**, the last one of your turn, with these parts in this order. The user may not see what you wrote before it, so it has to be complete:
 
-If the user is new to Okteto, explain in two or three sentences what they get:
+1. **What they get**, in two or three sentences, if the repo has no Okteto Manifest or no `test` section.
+2. **The questions**, with your recommendation in each one.
+3. **The plan**, which assumes your recommendations, and the diff of each Dockerfile that changes.
+4. **A direct question:** whether to apply this plan as it is.
+
+Then stop and wait.
+
+### What they get
 
 - `okteto deploy` builds and deploys **from the cluster**, so nobody installs `helm`, `kubectl`, or the compilers, and it works the same on a laptop, in CI, and for a coding agent.
 - `okteto test` runs the tests **in the cluster**, next to the application: they reach private services by name, and they keep their dependencies between runs.
 
 ### The questions
 
+Ask the ones of this table when their condition is true, and others only if the repo doesn't answer them:
+
 | Question | When | Recommend |
 |---|---|---|
 | What deploys the application? | Only with several candidates, or none | The one that the CI or the README uses. With none, a minimal `k8s.yml`: a Deployment and a Service for each service, for development only |
-| Which tests, and when does each one run? | Always, if there are tests | The table below |
+| Which tests, and when does each one run? | If there are tests, and the manifest doesn't say when to run each one, also when it already has a `test` section | The table below |
 | Configure `okteto up` now? | Always, if there is no `dev` section | Leave it for later if coding agents do most of the work: they don't need it. Configure it if people will edit code with hot reload |
 | Measure and optimize now? | Always | Later for a first setup: the best practices are already in the first draft. Now if the user came because something is slow |
 
@@ -105,13 +115,12 @@ Deduced:        <what no file confirms>
 ```
 
 - Offer all the steps, and let the user choose. Leave out the ones that already exist and are fine.
-- Put everything in **your last message**: the plan, the questions, and the diffs. The user may not see what you write between commands.
-- If a Dockerfile changes, show the diff in the plan, and say why. Usually it's a `dev` stage and cache mounts. The production stage keeps doing what it did.
+- If a Dockerfile changes, say why. Usually it's a `dev` stage and cache mounts. The production stage keeps doing what it did.
 - Recommend Divert only from about 20 services, or when several teams already share a staging environment.
 
-End with a direct question: whether to apply this plan as it is. Then stop and wait.
-
 ## Step 3: Apply the plan, step by step
+
+**If the user chose to measure and the repo already builds with Okteto, measure before the first change**, with [`references/optimization.md`](references/optimization.md). Later there's no "before" to compare with.
 
 Follow [`references/conventions.md`](references/conventions.md) for each section, and [`references/languages.md`](references/languages.md) for the images, caches, commands, and debuggers of each language.
 
@@ -123,7 +132,9 @@ Follow [`references/conventions.md`](references/conventions.md) for each section
 | 4. `okteto up` | `dev`, `.stignore` | See below |
 | 5. Previews | The CI workflows, from [`references/previews.md`](references/previews.md) | The workflow is valid. It runs for real in the first pull request, so say that it isn't proved |
 
-A test that already failed before your change isn't yours to fix: check it, report it, and continue.
+**Don't wait for a pod that will never start.** `okteto deploy --wait` waits for 5 minutes, or for its `--timeout`. In the first deploy, run it in the background if you can, and look at `kubectl get pods -n <ns>` after a minute: with `ImagePullBackOff`, `CrashLoopBackOff`, or `CreateContainerConfigError`, find the cause now, with the `okteto-troubleshoot` skill.
+
+A test that already failed before your change isn't yours to fix: check it, report it, and continue. The same for an image or a repository of packages that no longer exists: fix only what stops the plan, and say it in the report.
 
 **To validate `okteto up`**, ask first: the developer can run `okteto up <service> -n <ns>` in their terminal, which is better, or you can run it. If they prefer you to do it, `.stignore` must exist, because otherwise the CLI asks for it and waits. Then:
 

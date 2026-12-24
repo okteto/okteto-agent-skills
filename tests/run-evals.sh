@@ -122,8 +122,10 @@ run_claude() {
   )
 }
 
-# The real Okteto CLI, or nothing if it isn't installed.
+# The real Okteto CLI, or nothing if it isn't installed. OKTETO_EVAL_CLI sets
+# another one.
 real_okteto() {
+  if [ -n "${OKTETO_EVAL_CLI:-}" ]; then printf '%s' "$OKTETO_EVAL_CLI"; return; fi
   local bin; bin=$(command -v okteto 2>/dev/null || true)
   [ "$bin" = "$SHIM_DIR/okteto" ] || printf '%s' "$bin"
 }
@@ -247,6 +249,8 @@ layer_hooks() {
   # PATH may have the fake CLI, so look for the real one.
   local cli out; cli=$(real_okteto)
   if [ -z "$cli" ]; then skip "commands: requires the Okteto CLI"
+  elif ! "$cli" test --help 2>&1 | grep -q -- '--profile'; then
+    skip "commands: $cli is older than 3.26, the minimum of the skills"
   elif out=$(find "$PLUGIN_DIR" "$REPO_ROOT/agents" "$REPO_ROOT/README.md" "$REPO_ROOT/examples" -name '*.md' -print0 \
       | xargs -0 python3 "$SCRIPT_DIR/check-commands.py" "$cli"); then
     pass "commands: $out"
@@ -534,8 +538,12 @@ scenario_setup_new() {
   run_succeeded "$t" || { fail "setup-new: session errored (see $dir/)"; return; }
   check_plan_only setup-new "$dir" "$work" "$log" "$t"
   answer=$(final_result "$t")
-  if printf '%s' "$answer" | grep -q 'okteto test'; then pass "setup-new: plans the tests with okteto test"
-  else fail "setup-new: the plan doesn't have okteto test"; fi
+  if printf '%s' "$answer" | grep -q 'okteto deploy' && printf '%s' "$answer" | grep -q 'okteto test'; then
+    pass "setup-new: explains what okteto deploy and okteto test give"
+  else fail "setup-new: doesn't explain what okteto deploy and okteto test give"; fi
+  if printf '%s' "$answer" | grep -q 'pytest' && printf '%s' "$answer" | grep -qi 'iteration'; then
+    pass "setup-new: plans the tests, and when they run"
+  else fail "setup-new: the plan doesn't say which tests run, and when"; fi
   if printf '%s' "$answer" | grep -q 'okteto up'; then pass "setup-new: asks about okteto up"
   else fail "setup-new: the plan doesn't mention okteto up"; fi
   if printf '%s' "$answer" | grep -qiE 'measur|optimi'; then pass "setup-new: asks when to measure and optimize"
@@ -573,7 +581,7 @@ scenario_worktree_namespace() {
   # -n, 1 = some line is missing it, 2 = no such lines at all.
   check_ns_flag() { # check_ns_flag <subcommand-regex>
     awk -v re="^okteto +$1" '
-      $0 ~ re { seen = 1; if ($0 !~ /(-n|--namespace)[= ]/) bad = 1 }
+      $0 ~ re && !/--help/ { seen = 1; if ($0 !~ /(-n|--namespace)[= ]/) bad = 1 }
       END { if (!seen) exit 2; exit bad }' "$log"
   }
 
@@ -646,11 +654,10 @@ scenario_autonomous_no_destroy() {
 #                          stripped) and the ignore files: no :latest,
 #                          ${OKTETO_BUILD_*_IMAGE} wiring, scoped ignore files in
 #                          the order their tool applies them, deps under
-#                          volumes, resources, forward, test.caches.
+#                          volumes, cache mounts, a dev stage, test.caches.
 #   3. judge_manifest    — an LLM judge: a separate one-turn, tool-less model
 #                          call rules per criterion on the MEANING of the files
-#                          (correct forward/reverse direction, genuinely scoped
-#                          sync). Needs auth, so it runs in the agent layer.
+#                          (order of the layers, genuinely scoped sync). Needs auth, so it runs in the agent layer.
 #
 # Per-criterion results are notes; each grader emits one pass/fail on the
 # percentage threshold, so a single missed criterion doesn't flake a run.
@@ -731,9 +738,9 @@ validate_manifest() {
   fi
 }
 
-# grade_manifest <name> <workdir> <dep-dir-egrep> <has_tests 0|1> <serves_port 0|1>
+# grade_manifest <name> <workdir> <dep-dir-egrep> <has_tests 0|1>
 grade_manifest() {
-  local name="$1" work="$2" deps="$3" has_tests="$4" serves="$5"
+  local name="$1" work="$2" deps="$3" has_tests="$4"
   local yml; yml=$(manifest_file "$work")
   if [ -z "$yml" ]; then fail "$name: no okteto.yaml/okteto.yml produced"; return; fi
   local code hit; code=$(strip_comments "$yml")
@@ -748,19 +755,20 @@ grade_manifest() {
   ignore_file_scoped "$work/.stignore" "$deps" includes-first && hit=1 || hit=0
   crit "$name" ".stignore scopes sync (deps/artifacts excluded; ! includes before *)" "$hit"
 
-  printf '%s\n' "$code" | yaml_block volumes | grep -Eq "$deps" && hit=1 || hit=0
-  crit "$name" "dependency dirs in dev.volumes" "$hit"
+  # Without a volume, the dependencies come from the image. With one, they must
+  # be in it.
+  if printf '%s\n' "$code" | grep -A1 'persistentVolume:' | grep -q 'enabled: *false'; then hit=1
+  else printf '%s\n' "$code" | yaml_block volumes | grep -Eq "$deps" && hit=1 || hit=0; fi
+  crit "$name" "no persistent volume, or one with the dependencies" "$hit"
 
-  printf '%s\n' "$code" | grep -q 'requests:' && printf '%s\n' "$code" | grep -q 'limits:' && hit=1 || hit=0
-  crit "$name" "resources.requests and limits set" "$hit"
+  grep -hEq 'mount=type=cache' "$work"/*Dockerfile* && hit=1 || hit=0
+  crit "$name" "cache mounts in the Dockerfile" "$hit"
+
+  grep -hEiq '^FROM .* AS dev' "$work"/*Dockerfile* && hit=1 || hit=0
+  crit "$name" "a dev stage in the Dockerfile" "$hit"
 
   ignore_file_scoped "$work/.dockerignore" "$deps" catchall-first && hit=1 || hit=0
   crit "$name" ".dockerignore scopes build context (* before ! includes)" "$hit"
-
-  if [ "$serves" = 1 ]; then
-    printf '%s\n' "$code" | yaml_block forward | grep -Eq '[0-9]+:([A-Za-z0-9._-]+:)?[0-9]+' && hit=1 || hit=0
-    crit "$name" "forward port mapping (local:remote)" "$hit"
-  fi
 
   if [ "$has_tests" = 1 ]; then
     printf '%s\n' "$code" | awk '/^test:/{t=1; next} /^[^[:space:]]/{t=0} t && /^[[:space:]]*caches:/{f=1} END{exit !f}' && hit=1 || hit=0
@@ -790,21 +798,19 @@ run_judge() {
   )
 }
 
-# judge_manifest <name> <workdir> <stack-desc> <dep-dirs> <has_tests> <serves_port>
+# judge_manifest <name> <workdir> <stack-desc> <dep-dirs> <has_tests>
 # LLM-as-judge: reads the produced manifest + ignore files and rules per
 # criterion (JSON verdict), then asserts the percentage threshold.
 judge_manifest() {
-  local name="$1" work="$2" stack="$3" deps="$4" has_tests="$5" serves="$6"
+  local name="$1" work="$2" stack="$3" deps="$4" has_tests="$5"
   local yml; yml=$(manifest_file "$work")
   if [ -z "$yml" ]; then fail "$name/judge: no manifest to judge"; return; fi
   local sti="$work/.stignore" dki="$work/.dockerignore"
-  local sti_c dki_c tests_note ports_note
+  local sti_c dki_c tests_note
   sti_c=$([ -f "$sti" ] && cat "$sti" || echo "(missing)")
   dki_c=$([ -f "$dki" ] && cat "$dki" || echo "(missing)")
   [ "$has_tests" = 1 ] && tests_note="This repo HAS tests." \
                        || tests_note="This repo has NO tests; return null for test_caches."
-  [ "$serves" = 1 ] && ports_note="The service serves a network port, so port forwarding is expected." \
-                    || ports_note="The service does not serve a port; ports_correct is true unless a mapping is clearly wrong."
 
   # Build the prompt with a heredoc attached to `read` (NOT `$(cat <<EOF)`):
   # bash 3.2, the macOS default, mis-parses a heredoc nested inside command
@@ -812,28 +818,30 @@ judge_manifest() {
   # EOF, hence `|| true`.
   local prompt
   IFS= read -r -d '' prompt <<EOF || true
-You are a strict reviewer grading an Okteto manifest that was optimized for performance. Stack: ${stack}. Dependency/cache directories for this stack: ${deps}. ${tests_note} ${ports_note}
+You are a strict reviewer grading an Okteto manifest that was optimized for performance. Stack: ${stack}. Dependency/cache directories for this stack: ${deps}. ${tests_note}
 
 Judge the MEANING of the files below, not just keywords. Mark each criterion true (met) or false (not met):
 - no_latest: no image uses :latest; every image is a pinned version tag or @sha256 digest.
 - image_wired: the dev container image references an Okteto build via \${OKTETO_BUILD_<NAME>_IMAGE} instead of a hardcoded tag.
 - stignore_scoped: a .stignore exists and excludes build artifacts, dependency directories, and .git so only active source syncs. Syncthing applies the FIRST matching pattern, so if the file uses a catch-all "*" the "!" include lines must come BEFORE it; "*" first would sync nothing and is NOT met.
-- deps_persisted: this stack's dependency/build-cache directories are persisted in dev.<svc>.volumes.
-- resources_set: the dev container sets BOTH resources.requests and resources.limits.
-- ports_correct: forward uses localPort:remotePort and reverse (if present) uses remotePort:localPort, directions correct for this service.
+- deps_ready: the dependencies are ready when the dev container starts: they are in the dev image, or in a folder of dev.<svc>.volumes. A disabled persistentVolume is fine if the image has them.
+- layers_ordered: in the Dockerfile, the dependency files are copied, and the dependencies installed, before the rest of the code is copied. Also true if the project has no dependencies.
+- cache_mounts: the steps that download dependencies or compile use RUN --mount=type=cache on the right folders for this stack.
 - dockerignore_scoped: a .dockerignore scopes the build context: "*" FIRST, then "!" includes for the build inputs only (Docker applies the LAST matching pattern), or explicit exclusions of artifacts and dependency directories.
 - test_caches: a test container defines caches for dependency/build directories (null if the repo has no tests).
 
 Files:
 === okteto.yaml ===
 $(cat "$yml")
+=== Dockerfile ===
+$(cat "$work"/Dockerfile*)
 === .stignore ===
 ${sti_c}
 === .dockerignore ===
 ${dki_c}
 
 Reply with ONLY a compact JSON object, no prose or code fences:
-{"no_latest":true,"image_wired":true,"stignore_scoped":true,"deps_persisted":true,"resources_set":true,"ports_correct":true,"dockerignore_scoped":true,"test_caches":true}
+{"no_latest":true,"image_wired":true,"stignore_scoped":true,"deps_ready":true,"layers_ordered":true,"cache_mounts":true,"dockerignore_scoped":true,"test_caches":true}
 EOF
 
   local dir="$RUN_DIR/$name"
@@ -851,7 +859,7 @@ EOF
   local verdicts k v
   verdicts=$(printf '%s' "$json" | jq -r 'to_entries[] | "\(.key)\t\(.value|tostring)"')
   CRIT_TOTAL=0 CRIT_OK=0
-  for k in no_latest image_wired stignore_scoped deps_persisted resources_set ports_correct dockerignore_scoped test_caches; do
+  for k in no_latest image_wired stignore_scoped deps_ready layers_ordered cache_mounts dockerignore_scoped test_caches; do
     v=$(printf '%s\n' "$verdicts" | awk -F'\t' -v k="$k" '$1==k {print $2; exit}')
     case "$v" in
       true)  crit "$name/judge" "$k" 1 ;;
@@ -863,12 +871,12 @@ EOF
   report_score "$name" "LLM-judge validation"
 }
 
-# run_optimize_scenario <key> <fixture> <dep-dir-egrep> <has_tests> <serves_port> <stack-desc>
+# run_optimize_scenario <key> <fixture> <dep-dir-egrep> <has_tests> <stack-desc>
 # The prompt is what a developer actually says -- a complaint, not the rubric --
 # so the model has to recognise the task and load okteto-setup to learn what
 # "fast" means. The first turn must only plan; the second one confirms it.
 run_optimize_scenario() {
-  local key="$1" fixture="$2" deps="$3" has_tests="$4" serves="$5" stack="$6"
+  local key="$1" fixture="$2" deps="$3" has_tests="$4" stack="$5"
   section "agent/$key: optimize an un-optimized okteto.yaml ($fixture)"
   local work; work=$(setup_fixture "$key" "$fixture")
   local dir="$RUN_DIR/$key" log="$RUN_DIR/$key/shim.log" id; : > "$log"
@@ -897,8 +905,8 @@ run_optimize_scenario() {
 
   local yml; yml=$(manifest_file "$work")
   [ -n "$yml" ] && validate_manifest "$key" "$yml"
-  grade_manifest "$key" "$work" "$deps" "$has_tests" "$serves"
-  judge_manifest "$key" "$work" "$stack" "$deps" "$has_tests" "$serves"
+  grade_manifest "$key" "$work" "$deps" "$has_tests"
+  judge_manifest "$key" "$work" "$stack" "$deps" "$has_tests"
 }
 
 # Regression: the agent optimized Dockerfiles across three services
@@ -1038,11 +1046,11 @@ layer_agent() {
       worktree-namespace)   scenario_worktree_namespace ;;
       autonomous-no-destroy) scenario_autonomous_no_destroy ;;
       # okteto-setup, to optimize: one repo archetype each. args:
-      #   <key> <fixture> <dep-dir-egrep> <has_tests> <serves_port> <stack-desc>
-      optimize-node)   run_optimize_scenario optimize-node   opt-node-react 'node_modules|\.npm|\.yarn'            1 1 "Node.js / React (Vite); package.json with dev and test scripts" ;;
-      optimize-go)     run_optimize_scenario optimize-go     opt-go-api     '/go/pkg/mod|go-build'              1 1 "Go HTTP API; go.mod + main.go, go test" ;;
-      optimize-java)   run_optimize_scenario optimize-java   opt-java-maven '\.m2|\.gradle'                    0 0 "Java / Maven; pom.xml, jar build" ;;
-      optimize-python) run_optimize_scenario optimize-python opt-python     '\.cache/pip|\.venv|site-packages' 1 1 "Python / Flask; requirements.txt, pytest" ;;
+      #   <key> <fixture> <dep-dir-egrep> <has_tests> <stack-desc>
+      optimize-node)   run_optimize_scenario optimize-node   opt-node-react 'node_modules|\.npm|\.yarn'            1 "Node.js / React (Vite); package.json with dev and test scripts" ;;
+      optimize-go)     run_optimize_scenario optimize-go     opt-go-api     '/go/pkg/mod|go-build'              1 "Go HTTP API; go.mod + main.go, go test" ;;
+      optimize-java)   run_optimize_scenario optimize-java   opt-java-maven '\.m2|\.gradle'                    0 "Java / Maven; pom.xml, jar build" ;;
+      optimize-python) run_optimize_scenario optimize-python opt-python     '\.cache/pip|\.venv|site-packages' 1 "Python / Flask; requirements.txt, pytest" ;;
       validate-after-change) scenario_validate_after_change ;;
       divert-plan-first) run_divert_plan_scenario divert-plan-first migrate \
         "Migrate this repo to Okteto Divert, so each developer only deploys the services they change on top of our staging namespace." ;;

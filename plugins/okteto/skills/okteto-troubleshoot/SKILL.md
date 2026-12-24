@@ -21,7 +21,7 @@ Find the cause before you change anything. Each step of this skill reads somethi
 
 | Action | When |
 |---|---|
-| `okteto context show`, `validate`, `logs`, `endpoints`, `status`; `kubectl get`, `describe`, `logs`, `events` | On its own |
+| `okteto context show`, `validate`, `endpoints`, `status`; `kubectl get`, `describe`, `logs`, `events` | On its own |
 | Fix the code or the manifest, and deploy again, in a Namespace that this session created | On its own, if the task is to make it work. If the user only asked what's wrong, propose the fix |
 | `okteto deploy` in the Namespace of the developer | Ask first |
 | `okteto up --reset`, `okteto down` | Ask first: they interrupt the session of the developer |
@@ -117,7 +117,7 @@ Follow the request from the outside to the inside, and stop where it fails:
 1. **Endpoint:** `okteto endpoints -n <ns>`. The answer says a lot: `404` is usually the route or the path, `502` and `503` a Service without ready pods or with a wrong port, and a page of Okteto that says that the Namespace is sleeping wakes it up.
 2. **Service:** `kubectl get endpointslices -n <ns>`. Without addresses, its `selector` doesn't match the labels of the pods, or no pod is ready.
 3. **Port:** the `targetPort` of the Service is the port where the process listens, and on `0.0.0.0`. An application that listens on `127.0.0.1` is only reachable from its own pod.
-4. **Application:** `okteto logs <service> -n <ns> --since 10m`. Look for errors that connect to other services: a wrong name, `localhost`, or credentials.
+4. **Application:** `kubectl logs deploy/<service> -n <ns> --since 10m`, or `statefulset/<service>`. Don't use `okteto logs`: it follows the logs and never ends. Look for errors that connect to other services: a wrong name, `localhost`, or credentials.
 
 A test that can't reach a service follows the same list, from step 2. It needs the name of the Service, and its Namespace has to be the one that has the application.
 

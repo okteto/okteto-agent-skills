@@ -2,6 +2,8 @@
 
 Find where the time goes, change one thing at a time, and keep only what improves. Until you measure it, a cause is only a hypothesis: say so in the plan, also when the code makes it look obvious. The best practices behind it are in [Optimize Your Application Environment](https://www.okteto.com/tutorials/optimize-your-application-environment/).
 
+**Take the "before" numbers first**, with the files as they are. In a repo that didn't use Okteto there's no "before": the first version that works is the reference.
+
 Work in the Namespace of the plan. Every change for a measurement, such as a comment in a file, is temporary: undo it.
 
 ## Measure
@@ -36,7 +38,7 @@ Run the builds with `-n <ns> --progress plain`, save each output to a file outsi
 
 ### Measurements that you can trust
 
-- **A build can land on another BuildKit pod, with nothing cached.** You see it when a change of one line downloads the base image, or runs the steps before the change. That measurement isn't valid: run it again.
+- **A build or a test can land on another BuildKit pod, with nothing cached:** each pod has its own caches. You see it when a change of one line downloads the base image, or when the second run of a test downloads its dependencies again. That measurement isn't valid: run it again.
 - **Smart Builds skip an image that is already built**, and the build takes a second. It says so in the output. To measure the same code twice, set `OKTETO_SMART_BUILDS_ENABLED=false`. A change only in `--build-arg` doesn't turn them off either.
 - **Repeat a measurement that decides something.** Compare the same scenario before and after, never a cold build with a warm one.
 

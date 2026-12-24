@@ -51,7 +51,7 @@ Each line, `~/.okteto/<namespace>/<service>/okteto.pid`, is an active session. I
 
 **If there is one, only edit the code.** The files synchronize with the container, and the application reloads. Don't build, deploy, or create a Namespace: a deploy interrupts the session of the developer. Then:
 
-- Check the result in the endpoint of that Namespace, or with `okteto logs <service> -n <ns>`.
+- Check the result in the endpoint of that Namespace, or with `kubectl logs deploy/<service> -n <ns> --tail 100`.
 - Run a command in the container with `okteto exec -n <ns> <service> -- <command>`, such as one test.
 - A change in the Dockerfile, the dependencies, or the manifest doesn't synchronize. Tell the developer that it needs `okteto down` and a deploy, and let them decide when.
 
@@ -82,7 +82,7 @@ change the code → okteto deploy → okteto test → fix → …until it passes
    okteto deploy -n <ns> --wait --log-output plain
    ```
 
-   It builds only the images whose code changed, so you don't need `okteto build` first. If you changed the manifest, run `okteto validate` before. The first deploy takes longer: give the command enough time, `--timeout 15m` for a large application, and don't start another one meanwhile.
+   It builds only the images whose code changed, so you don't need `okteto build` first. If you changed the manifest, run `okteto validate` before. The first deploy takes longer: give the command enough time, `--timeout 15m` for a large application, and don't start another one meanwhile. If you can, run it in the background, and look at `kubectl get pods -n <ns>` after a minute: a pod in `ImagePullBackOff` or `CrashLoopBackOff` doesn't fix itself, so don't wait for the timeout.
 3. **Test:**
 
    ```bash
@@ -142,7 +142,7 @@ In CI, or in a session started from a ticket, follow the same loop. Work in a br
 | `okteto test -n <ns>` | The tests of every iteration |
 | `okteto test -n <ns> --profile <name>` | Also the tests of that profile. It can't be combined with the name of a test |
 | `okteto test <test> -n <ns> -- <command>` | One test with another command, to repeat one case |
-| `okteto logs <service> -n <ns> --since 5m` | Logs of the application |
+| `kubectl logs deploy/<service> -n <ns> --since 5m` | Logs of the application. `okteto logs` never ends, because it always follows them: it's for the terminal of the developer |
 | `okteto endpoints -n <ns>` | URLs |
 | `okteto build <image> -n <ns> --progress plain` | Only one image, to see the complete output of a build that fails |
 | `okteto validate` | Syntax of the manifest |
