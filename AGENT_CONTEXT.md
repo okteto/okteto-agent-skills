@@ -110,7 +110,7 @@ Contents:
 - `plugins/okteto/skills/okteto/SKILL.md` -- Main skill covering both operating modes
 - `plugins/okteto/skills/onboarding/SKILL.md` -- Onboarding skill for repos with no `okteto.yaml` yet
 - `plugins/okteto/skills/okteto-debugging/SKILL.md` -- Environment triage skill with a playbook per pod failure mode
-- `plugins/okteto/skills/okteto-divert/SKILL.md` -- Migration to Okteto Divert, with a plan that the user confirms
+- `plugins/okteto/skills/okteto-divert/SKILL.md` -- Migration or onboarding to Okteto Divert, with a plan that the user confirms
 - `plugins/okteto/commands/dev-setup.md` -- `/dev-setup` slash command for environment setup
 - `plugins/okteto/commands/debug-env.md` -- `/debug-env` slash command for a read-only environment health sweep
 - `plugins/okteto/hooks/` -- Guardrail hooks (destructive-command guard, session-start context)

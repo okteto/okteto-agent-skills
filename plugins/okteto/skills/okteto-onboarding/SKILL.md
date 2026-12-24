@@ -5,7 +5,8 @@ description: |
   Okteto — e.g. "get this repo onto Okteto", "set up a dev environment for
   this", "create an Okteto manifest", "onboard this service". Also use when
   okteto deploy fails because no manifest exists. Do NOT use if okteto.yaml
-  or okteto.yml already exists — that is the okteto skill's domain.
+  or okteto.yml already exists — that is the okteto skill's domain — or if the
+  user wants to start with Okteto Divert, which okteto-divert onboards directly.
 license: Apache-2.0
 ---
 
@@ -20,6 +21,7 @@ This skill activates when **all** of the following are true:
 **Do NOT activate if:**
 - An `okteto.yaml` or `okteto.yml` already exists at the repo root — that is the existing `okteto` skill's domain. Defer to it.
 - The user is asking how to *use* Okteto with an existing manifest. Defer to the existing `okteto` skill.
+- The user wants to use Okteto Divert from the start ("deploy only the services I change", "share staging"). Defer to the `okteto-divert` skill: it writes one manifest per subsystem, and it uses only the discovery phase of this skill.
 
 **Pre-flight check.** Before starting Phase 1, run:
 

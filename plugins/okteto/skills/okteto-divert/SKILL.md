@@ -1,26 +1,32 @@
 ---
 name: okteto-divert
 description: |
-  Use when a repo already deploys with an okteto.yaml / okteto.yml and the user
-  wants to adopt Okteto Divert — "migrate this repo to Divert", "deploy only the
-  services I change", "share staging between developers", "set up overlay
-  namespaces" — or asks whether Divert fits the application, or how to handle
-  its databases and queues with Divert. It analyzes the repo, asks for the
-  decisions that aren't in the code, and changes nothing until the user confirms
-  a plan. Do NOT use on a repo with no manifest (okteto-onboarding first), or to
-  fix an environment that already uses Divert and is broken (okteto-debugging).
+  Use when the user wants an application to use Okteto Divert — "migrate this
+  repo to Divert", "deploy only the services I change", "share staging between
+  developers", "set up overlay namespaces" — or asks whether Divert fits it, or
+  how to handle its databases and queues with Divert. It works with or without
+  an okteto.yaml / okteto.yml: use it too for "get this repo onto Okteto with
+  Divert". It analyzes the repo, asks for the decisions that aren't in the code,
+  and changes nothing until the user confirms a plan. Do NOT use to onboard a
+  repo without Divert (okteto-onboarding), or to fix an environment that already
+  uses Divert and is broken (okteto-debugging).
 license: Apache-2.0
 ---
 
 # Okteto Divert
 
-This skill migrates an application to [Okteto Divert](https://www.okteto.com/docs/application-environments/divert/). A **Shared Namespace** runs the whole application, and each **Overlay Namespace** runs only the subsystems that change. Requests with the header `baggage: okteto-divert=<overlay namespace>` reach the overlay version of a service, and every other request reaches the shared one.
+This skill sets up an application with [Okteto Divert](https://www.okteto.com/docs/application-environments/divert/). A **Shared Namespace** runs the whole application, and each **Overlay Namespace** runs only the subsystems that change. Requests with the header `baggage: okteto-divert=<overlay namespace>` reach the overlay version of a service, and every other request reaches the shared one.
 
-Writing the `divert` section is the small part. A migration fails on what the manifest doesn't show: a service that drops the header, a worker that consumes the messages of somebody else, or a write that lands in the shared database. Most of these mistakes produce no error, so this skill spends its effort on the analysis, the decisions, and the verification.
+The starting point is one of these two:
+
+- **The repo has an Okteto Manifest:** it's a migration. The manifests change so that each subsystem can be deployed on its own.
+- **The repo has no Okteto Manifest:** onboard it to Okteto directly with Divert, with one analysis, one plan, and one confirmation. Don't write a manifest for the whole application first to split it later. See [Repos without an Okteto Manifest](#repos-without-an-okteto-manifest).
+
+Writing the `divert` section is the small part. The setup fails on what the manifest doesn't show: a service that drops the header, a worker that consumes the messages of somebody else, or a write that lands in the shared database. Most of these mistakes produce no error, so this skill spends its effort on the analysis, the decisions, and the verification.
 
 ## Operating rules
 
-1. **Change nothing before the user confirms the plan.** Steps 1 to 3 are read-only: no file edits, no new files, no branches, no `okteto build`, `okteto deploy`, or `okteto namespace create`, and no cluster changes. A request such as "migrate this repo to Divert" is a request for a plan, not its confirmation. If nobody can answer, for example in CI, the plan is the deliverable: stop there.
+1. **Change nothing before the user confirms the plan.** Steps 1 to 3 are read-only: no file edits, no new files, no branches, no `okteto build`, `okteto deploy`, or `okteto namespace create`, and no cluster changes. A request such as "migrate this repo to Divert" or "onboard this repo with Divert" is a request for a plan, not its confirmation. If nobody can answer, for example in CI, the plan is the deliverable: stop there.
 2. **If the plan changes, confirm it again.** When you find something the plan didn't cover, such as another database or a service that needs a code change, stop, explain it, and get a new confirmation.
 3. **Take the syntax from the docs, never from memory.** The fields of the `divert` section changed between versions. Read the [pages in Step 1](#step-1-read-the-docs), and don't copy the format from older examples. If you can't reach them, continue with the analysis, say so in the plan, and don't write the `divert` section until you can.
 4. **The user chooses the approach for each database and each queue.** Recommend one and give the reason. Don't choose in silence, even when one option looks obvious.
@@ -45,16 +51,16 @@ Read these pages before you analyze the repo:
 
 ## Step 2: Analyze the application
 
-Read the Okteto Manifests, the charts or Kubernetes manifests, the Compose files, and the code that makes calls. Build this model:
+Read the Okteto Manifests, if there are any, the charts or Kubernetes manifests, the Compose files, and the code that makes calls. Build this model:
 
-1. **Subsystems.** Group the services that are deployed as a unit: an API with its workers, its queues, and its databases. If the repo has a single manifest for everything, propose how to split it, one manifest per subsystem plus the one that deploys the whole application.
+1. **Subsystems.** Group the services that are deployed as a unit: an API with its workers, its queues, and its databases. Propose one Okteto Manifest per subsystem, plus the one that deploys the whole application. If the repo has a single manifest for everything, say how to split it.
 2. **Calls.** For each service: who calls it, over which protocol, and through which address. The address is usually in an environment variable of the chart.
-3. **Header propagation.** For each service in the middle of a chain, find where the header gets lost. Look at every client and every entry point: HTTP and gRPC servers and clients, publishers and consumers of messages, background jobs that run after the request ends, and proxies or gateways that filter headers. If the services use OpenTelemetry, check that the `baggage` propagator is enabled, not only `tracecontext`.
+3. **Header propagation.** For each service in the middle of a chain, find where the header gets lost. Look at every client and every entry point, and at the gateways that filter headers. **Look first for OpenTelemetry, Datadog, or another library that already propagates `baggage`**, or that only needs to enable it. [`references/header-propagation.md`](references/header-propagation.md) has the checks and the table of flows.
 4. **Databases.** For each one: engine and version, whether it runs in the cluster or is a managed service, its StorageClass, which services read it and write it, and how its schema and its initial data are created.
 5. **Queues.** For each one: who publishes, who consumes, and whether both sides belong to the same subsystem.
 6. **Endpoints.** `HTTPRoute`, `VirtualService`, or `Ingress`, and which subsystem owns each one. This decides the driver.
 
-Then look for what blocks the migration or limits it. Tell the user now, not after the plan:
+Then look for what blocks Divert or limits it. Tell the user now, not after the plan:
 
 - **It isn't worth it.** With few services, or when most changes touch most of the application, a full replica in each namespace is simpler. Say it plainly and let the user decide.
 - **Ingress endpoints.** The docs send these applications to Okteto support.
@@ -64,9 +70,17 @@ Then look for what blocks the migration or limits it. Tell the user now, not aft
 
 Read-only commands such as `okteto context show`, `kubectl get storageclass`, or `kubectl get httproutes -n <ns>` are fine here if the user has a context. Don't print secrets: a connection string often has a password.
 
+### Repos without an Okteto Manifest
+
+Find out also how to build, deploy, and test each subsystem. Follow the discovery phase of the `okteto-onboarding` skill, with its signals (Compose files, charts, Kubernetes manifests, Dockerfiles, and language manifests) and its rules to choose images and commands. Take only the discovery from it: this skill decides the structure of the manifests, the plan, and its confirmation.
+
+- **Divert needs something to deploy.** Without a chart, Kubernetes manifests, or a Compose file, propose minimal Kubernetes manifests in the plan: a Deployment and a Service for each service, its database if it has one, and an endpoint for the ones that receive external requests. Say that they are for development, not for production. Don't write a chart.
+- **If one chart or one set of manifests deploys everything**, the plan says how each subsystem is deployed on its own: values that turn the others off, a chart per subsystem, or a subset of the files. It's usually the largest change, so explain it and let the user choose.
+- **There may be no Shared Namespace yet.** Ask who will deploy it, for example the CI on every merge, and include its manifest in the plan.
+
 ## Step 3: Ask, then present the plan
 
-Ask only what the repo doesn't answer, and ask it together, with your recommendation first. These two questions are never optional.
+Ask only what the repo doesn't answer, and ask it together, with your recommendation first. Send the questions **in the same message as a complete draft of the plan**, which assumes your recommendations: the user decides better when they see what each answer changes, the files included. The questions about databases and queues are never optional.
 
 ### The approach for each database
 
@@ -102,25 +116,30 @@ Present the plan in the conversation, not in a file:
 ```
 Divert plan for <repo>
 
+Starting point:     migration | onboarding, there is no Okteto Manifest
 Recommendation:     go ahead | go ahead with limits | keep full replicas, and why
 Subsystems:         <name>: <services>, <databases>, <queues>
 Diverted services:  <the services other subsystems or endpoints call>
 Divert proxy:       <the workloads that call other services>
-Header propagation: <service>: <file> - <what changes>
+Header propagation: <flow>: already covered | <file> - <what changes> | not covered, and why
 Databases:          <database>: <approach chosen by the user> - <what it needs>
 Queues:             <queue>: <approach chosen by the user>
-Files to change:    <path> - <one line>
+Files to change:    <path> - <one line>, new manifests included
 Verification:       namespaces <shared>, <overlay>; commands that build and deploy; test requests
 Not covered:        <limits, other repositories, what I deduced and couldn't check>
 ```
 
-End with a direct question: whether to apply this plan as it is. Then stop and wait. Answers to the questions of this step aren't a confirmation: when you have them, update the plan, show it, and ask.
+End with a direct question: whether to apply this plan as it is. Then stop and wait. If the user accepts the plan and your recommendations, that's the confirmation. If an answer changes the plan, update it, show it, and ask again.
 
 ## Step 4: Apply the plan
 
-Only after the confirmation, and only what it lists. Work in this order, because each step can be checked without the next:
+Only after the confirmation, and only what it lists.
 
-1. **Header propagation**, with a unit test per path: HTTP in to gRPC out, message in to HTTP out, and so on. Forward the whole `baggage` value, and append to it instead of replacing it. Use one small shared module per language, or the OpenTelemetry propagator if the services already have it.
+If the repo had no Okteto Manifest, start with the manifests **without** their `divert` section, and check that the whole application deploys and works in a namespace of the plan. An application that doesn't run on Okteto yet and a request that isn't diverted look the same from outside, so find out first that the application works. Then continue with the rest, without asking for another confirmation if the plan didn't change.
+
+Work in this order, because each step can be checked without the next:
+
+1. **Header propagation**, with a unit test per path: HTTP in to gRPC out, message in to HTTP out, and so on. Follow section 3 of [`references/header-propagation.md`](references/header-propagation.md): enable it in the library the service already has before you write code, and forward the whole `baggage` value.
 2. **Databases and queues**, with the approach the user chose.
 3. **The annotation of the divert proxy**, only in the pods that call other services over HTTP or gRPC. Databases, brokers, and services that call nobody don't need it.
 4. **The manifests.** One per subsystem with its `divert` section, and the one of the whole application, which deploys them without Divert. Let a variable set the Shared Namespace, such as `${SHARED_NAMESPACE:-staging}`. List only services that the subsystem deploys.
@@ -146,11 +165,11 @@ A deploy that succeeds proves little: a broken migration also answers `200`, fro
 | Write with the header, for each database that the plan isolates | It's in the clone, or in the database of the overlay, and **not** in the shared one |
 | Message published with the header | The worker of the overlay consumes it, and its calls keep the header |
 
-4. Repeat the third check for each subsystem that the plan migrates: it's the one that finds the services that drop the header.
+4. Repeat the third check for each subsystem of the plan: it's the one that finds the services that drop the header.
 5. If a check fails, look first at `kubectl get diverts -n <overlay>` and at the `baggage` value in the logs of each hop. Fix it within the plan, or go back to rule 2 of the [operating rules](#operating-rules).
 
 ## Step 6: Report
 
-Tell the user what changed, the result of each check with its evidence, what you didn't verify, and what is left for others: an Admin, the CI that redeploys the Shared Namespace, or other repositories. Give the two commands a developer needs: the deploy of a subsystem and a request with the header.
+Tell the user what changed, the table of flows with the ones that still lose the header, the result of each check with its evidence, what you didn't verify, and what is left for others: an Admin, the CI that redeploys the Shared Namespace, or other repositories. Give the two commands a developer needs: the deploy of a subsystem and a request with the header.
 
 Ask before you delete the test namespaces. Don't commit or push unless the user asks.
