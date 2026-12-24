@@ -7,9 +7,9 @@ description: |
   how to handle its databases and queues with Divert. It works with or without
   an okteto.yaml / okteto.yml: use it too for "get this repo onto Okteto with
   Divert". It analyzes the repo, asks for the decisions that aren't in the code,
-  and changes nothing until the user confirms a plan. Do NOT use to onboard a
-  repo without Divert (okteto-onboarding), or to fix an environment that already
-  uses Divert and is broken (okteto-debugging).
+  and changes nothing until the user confirms a plan. Do NOT use to set up a repo
+  without Divert (okteto-setup), or to fix an environment that already uses
+  Divert and is broken (okteto-troubleshoot).
 license: Apache-2.0
 ---
 
@@ -24,12 +24,21 @@ The starting point is one of these two:
 
 Writing the `divert` section is the small part. The setup fails on what the manifest doesn't show: a service that drops the header, a worker that consumes the messages of somebody else, or a write that lands in the shared database. Most of these mistakes produce no error, so this skill spends its effort on the analysis, the decisions, and the verification.
 
+## Side effects
+
+| Action | When |
+|---|---|
+| Read files and docs, `okteto validate`, `okteto context show`, read-only `kubectl` | On its own |
+| Edit files of the repo; `okteto namespace create`, `okteto build`, `okteto deploy`, `okteto test` in the Namespaces of the plan | After the user confirms the plan |
+| Commit, push, open a pull request, delete the Namespaces of the plan | Only if the user asks for it |
+| Any change in a Shared Namespace that other people use, or in the cluster, such as a StorageClass | Never: write in the plan who has to do it |
+
 ## Operating rules
 
-1. **Change nothing before the user confirms the plan.** Steps 1 to 3 are read-only: no file edits, no new files, no branches, no `okteto build`, `okteto deploy`, or `okteto namespace create`, and no cluster changes. A request such as "migrate this repo to Divert" or "onboard this repo with Divert" is a request for a plan, not its confirmation. If nobody can answer, for example in CI, the plan is the deliverable: stop there.
+1. **Change nothing before the user confirms the plan.** Steps 1 to 3 are read-only: no file edits, no new files, no branches, no `okteto build`, `okteto deploy`, or `okteto namespace create`, and no cluster changes. A request such as "migrate this repo to Divert" or "onboard this repo with Divert" is a request for a plan, not its confirmation. If nobody can answer, for example in CI, the plan is the deliverable: stop there. Databases and queues need a person to decide.
 2. **If the plan changes, confirm it again.** When you find something the plan didn't cover, such as another database or a service that needs a code change, stop, explain it, and get a new confirmation.
 3. **Take the syntax from the docs, never from memory.** The fields of the `divert` section changed between versions. Read the [pages in Step 1](#step-1-read-the-docs), and don't copy the format from older examples. If you can't reach them, continue with the analysis, say so in the plan, and don't write the `divert` section until you can.
-4. **The user chooses the approach for each database and each queue.** Recommend one and give the reason. Don't choose in silence, even when one option looks obvious.
+4. **The user chooses the approach for each database and each queue.** Recommend one and give the reason. For a database, that's a copy-on-write clone, also when it needs an upgrade, a StorageClass, or code. Don't choose in silence, even when one option looks obvious.
 5. **Trace everything to the repo.** Every service, call, database, and queue in the plan has a file behind it. Mark what you deduce, and ask about what you can't see, such as services in other repositories.
 6. **Don't test on a Shared Namespace that other people use.** Verify in namespaces created for it, with the names that the plan lists.
 
@@ -72,7 +81,7 @@ Read-only commands such as `okteto context show`, `kubectl get storageclass`, or
 
 ### Repos without an Okteto Manifest
 
-Find out also how to build, deploy, and test each subsystem. Follow the discovery phase of the `okteto-onboarding` skill, with its signals (Compose files, charts, Kubernetes manifests, Dockerfiles, and language manifests) and its rules to choose images and commands. Take only the discovery from it: this skill decides the structure of the manifests, the plan, and its confirmation.
+Find out also how to build, deploy, and test each subsystem. The `okteto-setup` skill has the details, in its `references/discovery.md` and `references/conventions.md`: read them if it's installed. Take only those from it: this skill decides the structure of the manifests, the plan, and its confirmation.
 
 - **Divert needs something to deploy.** Without a chart, Kubernetes manifests, or a Compose file, propose minimal Kubernetes manifests in the plan: a Deployment and a Service for each service, its database if it has one, and an endpoint for the ones that receive external requests. Say that they are for development, not for production. Don't write a chart.
 - **If one chart or one set of manifests deploys everything**, the plan says how each subsystem is deployed on its own: values that turn the others off, a chart per subsystem, or a subset of the files. It's usually the largest change, so explain it and let the user choose.
@@ -84,7 +93,7 @@ Ask only what the repo doesn't answer, and ask it together, with your recommenda
 
 ### The approach for each database
 
-Recommend the first option of this list that fits, and ask for each database, not once for all of them: a repo can mix approaches. [Data Cloning](https://www.okteto.com/docs/application-environments/divert/data-cloning/) explains each one.
+Recommend the first option of this list that fits, and ask for each database, not once for all of them: a repo can mix approaches. Name the recommended one first, in the plan and in the question. [Data Cloning](https://www.okteto.com/docs/application-environments/divert/data-cloning/) explains each one.
 
 | Order | Approach | Fits when | Cost to explain |
 |---|---|---|---|
@@ -120,10 +129,10 @@ Starting point:     migration | onboarding, there is no Okteto Manifest
 Recommendation:     go ahead | go ahead with limits | keep full replicas, and why
 Subsystems:         <name>: <services>, <databases>, <queues>
 Diverted services:  <the services other subsystems or endpoints call>
-Divert proxy:       <the workloads that call other services>
+Divert proxy:       annotation `divert.okteto.com: "true"` in <the workloads that call other services>
 Header propagation: <flow>: already covered | <file> - <what changes> | not covered, and why
-Databases:          <database>: <approach chosen by the user> - <what it needs>
-Queues:             <queue>: <approach chosen by the user>
+Databases:          <database>: <the approach you recommend, or the one that the user chose> - <what it needs>. Alternative: <the next one that fits>
+Queues:             <queue>: <the approach you recommend, or the one that the user chose>
 Files to change:    <path> - <one line>, new manifests included
 Verification:       namespaces <shared>, <overlay>; commands that build and deploy; test requests
 Not covered:        <limits, other repositories, what I deduced and couldn't check>
@@ -141,7 +150,7 @@ Work in this order, because each step can be checked without the next:
 
 1. **Header propagation**, with a unit test per path: HTTP in to gRPC out, message in to HTTP out, and so on. Follow section 3 of [`references/header-propagation.md`](references/header-propagation.md): enable it in the library the service already has before you write code, and forward the whole `baggage` value.
 2. **Databases and queues**, with the approach the user chose.
-3. **The annotation of the divert proxy**, only in the pods that call other services over HTTP or gRPC. Databases, brokers, and services that call nobody don't need it.
+3. **The annotation of the divert proxy**, `divert.okteto.com: "true"`, only in the pods that call other services over HTTP or gRPC. Databases, brokers, and services that call nobody don't need it.
 4. **The manifests.** One per subsystem with its `divert` section, and the one of the whole application, which deploys them without Divert. Let a variable set the Shared Namespace, such as `${SHARED_NAMESPACE:-staging}`. List only services that the subsystem deploys.
 
 Call other subsystems by their short service name. With a fixed namespace in the address, such as `accounts.staging`, an Overlay Namespace calls the shared service even when it deploys its own.

@@ -4,24 +4,24 @@ Working reference pipelines for the okteto plugin. Everything here is meant to b
 
 ## `ticket-to-pr.yml` — autonomous ticket-to-PR pipeline
 
-The okteto skill describes an [autonomous mode](../plugins/okteto/skills/okteto/SKILL.md) for ticket-driven work with no human in the loop. This workflow is that mode made concrete: a GitHub Actions pipeline that runs [Claude Code](https://code.claude.com) headless via [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action) with this plugin loaded, and follows the skill's own doctrine step by step.
+The [`okteto` skill](../plugins/okteto/skills/okteto/SKILL.md) says how to work without anybody to answer. This workflow does it: a GitHub Actions pipeline that runs [Claude Code](https://code.claude.com) headless via [`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action) with this plugin loaded, and follows the skill step by step.
 
 ### What a run looks like
 
 1. Someone adds the **`agent` label** to a GitHub issue in your application repo.
 2. The workflow checks out your app and this plugin repo, installs the Okteto CLI, and connects to your Okteto instance.
-3. Claude Code starts in autonomous mode with the okteto plugin loaded and the issue as its task. It then follows the skill's autonomous workflow:
+3. Claude Code starts with the okteto plugin loaded and the issue as its task, and follows the skill:
    - creates a branch (`agent/issue-42`) and an **isolated namespace derived from it** (`agent-issue-42`),
    - `okteto deploy --wait -n agent-issue-42` to bring up the full environment,
    - reads `okteto.yaml` to discover services, implements the change,
-   - `okteto build <service>` + `okteto deploy --wait` to redeploy what changed,
-   - `okteto test` for each test container, plus `curl` smoke tests against the live `okteto endpoints`,
+   - repeats `okteto deploy --wait`, which builds what changed, and `okteto test`, until everything passes,
+   - runs the tests of the other profiles, and checks the change in the live `okteto endpoints` with `curl`,
    - opens a **PR with the preview URL** in the body, and comments the summary + links back on the issue.
 4. The preview environment **stays running for reviewers**. When the PR closes (merged or not), the `cleanup` job destroys the namespace. If the run fails partway, a failure step tears it down immediately and comments on the issue.
 
 ### Setup
 
-1. Copy `ticket-to-pr.yml` into your application repo as `.github/workflows/ticket-to-pr.yml`. Your repo needs an `okteto.yaml` (use the plugin's `okteto-onboarding` skill if it doesn't have one yet) — ideally with `test:` containers, since that's what the agent runs to validate its work.
+1. Copy `ticket-to-pr.yml` into your application repo as `.github/workflows/ticket-to-pr.yml`. Your repo needs an `okteto.yaml` (the `okteto-setup` skill creates it) — ideally with `test:` containers, since that's what the agent runs to validate its work.
 2. Create the `agent` label in the repo (Issues → Labels).
 3. Configure credentials in the repo (Settings → Secrets and variables → Actions):
 
@@ -55,14 +55,14 @@ That gives the headless run the same skills (and guard hooks) a developer gets f
 
 ### The teardown policy: `OKTETO_ALLOW_AGENT_DESTROY`
 
-The skill's cleanup rule for autonomous mode is: **never destroy without authorization** — an agent may only run `okteto destroy` / `okteto namespace delete` when the task explicitly authorizes it, a documented cleanup policy exists, or *the environment is ephemeral and owned by the pipeline*. This workflow is the canonical example of that last case — the "explicit cleanup policy" — and it makes the authorization machine-readable:
+The cleanup rule of the skill, when nobody can answer, is: **never destroy without authorization** — an agent may only run `okteto destroy` / `okteto namespace delete` when the task explicitly authorizes it, a documented cleanup policy exists, or *the environment is ephemeral and owned by the pipeline*. This workflow is the canonical example of that last case — the "explicit cleanup policy" — and it makes the authorization machine-readable:
 
 ```yaml
 env:
   OKTETO_ALLOW_AGENT_DESTROY: "1"
 ```
 
-The plugin's guard hook (`plugins/okteto/hooks/guard-okteto.sh`) enforces the skill's rules mechanically: it blocks `okteto up` outright (interactive, would hang the runner) and stops destructive okteto commands to ask for confirmation — unless `OKTETO_ALLOW_AGENT_DESTROY=1|true` is set. Because this pipeline creates the namespace, owns it, and guarantees its teardown, it sets the variable, and the agent can clean up after itself without a human in the loop.
+The plugin's guard hook (`plugins/okteto/hooks/guard-okteto.sh`) enforces the skill's rules mechanically: it asks before `okteto up` and before the commands that delete, and in a runner nobody answers, so they don't run. `OKTETO_ALLOW_AGENT_DESTROY=1` allows the ones that delete. Because this pipeline creates the namespace, owns it, and guarantees its teardown, it sets the variable, and the agent can clean up after itself without a human in the loop.
 
 Who destroys what, and when:
 

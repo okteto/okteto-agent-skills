@@ -1,7 +1,6 @@
-# Ticket-to-PR: the okteto skill's autonomous mode as a working pipeline.
+# Ticket-to-PR: an agent with the okteto skill, from an issue to a pull request.
 #
-# This is a reference implementation of the "Autonomous mode" workflow from
-# plugins/okteto/skills/okteto/SKILL.md. Copy it into your application repo
+# Copy it into your application repo
 # as .github/workflows/ticket-to-pr.yml — see examples/README.md for the
 # full walkthrough, required secrets, and security notes.
 #
@@ -63,7 +62,7 @@ jobs:
           OKTETO_TOKEN: ${{ secrets.OKTETO_TOKEN }}
         run: okteto context use "$OKTETO_URL" --token "$OKTETO_TOKEN"
 
-      - name: Run Claude Code in autonomous mode
+      - name: Run Claude Code
         uses: anthropics/claude-code-action@v1
         env:
           # Teardown policy — the skill's "explicit cleanup policy" case.
@@ -87,7 +86,7 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
             You are running unattended in a CI pipeline — no human can answer
-            questions mid-run. Operate in the okteto skill's autonomous mode.
+            questions mid-run. Follow the okteto skill.
 
             Implement GitHub issue #${{ github.event.issue.number }} of
             ${{ github.repository }}.
@@ -108,7 +107,7 @@ jobs:
             - Okteto namespace: ${{ env.NAMESPACE }} — pass
               `-n ${{ env.NAMESPACE }}` on EVERY okteto command
 
-            Follow the skill's autonomous workflow:
+            Steps:
             1. Create the branch: `git checkout -b ${{ env.BRANCH }}`.
             2. Create the isolated namespace and deploy the environment:
                `okteto namespace create ${{ env.NAMESPACE }}`, then
@@ -116,13 +115,13 @@ jobs:
                `okteto endpoints -n ${{ env.NAMESPACE }}`.
             3. Read okteto.yaml to discover services, builds, and tests.
                Explore the code and implement what the issue asks for.
-            4. Rebuild what you changed:
-               `okteto build <service> -n ${{ env.NAMESPACE }}`, then
-               `okteto deploy --wait -n ${{ env.NAMESPACE }}`.
-            5. Validate: run `okteto test` for each test container in
-               okteto.yaml (with `-n ${{ env.NAMESPACE }}`), then curl the
-               live endpoints you captured to smoke-test the changed
-               behavior. If anything fails: fix, rebuild, redeploy, re-test.
+            4. Repeat until everything passes:
+               `okteto deploy --wait -n ${{ env.NAMESPACE }}`, which builds
+               what changed, and `okteto test -n ${{ env.NAMESPACE }}`.
+            5. When the change is done, run the tests of the other profiles
+               of okteto.yaml with `--profile <name>`, and curl the live
+               endpoints you captured to check the changed behavior. If
+               anything fails, fix it and go back to step 4.
             6. Commit with a message referencing
                #${{ github.event.issue.number }}, push the branch, and open a
                pull request with `gh pr create`. In the PR body: summarize

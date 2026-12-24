@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # PreToolUse guard for the okteto plugin.
 #
-# The okteto skill teaches two hard rules; this hook enforces them mechanically
-# so a session can't wedge unnoticed even if the model forgets:
+# The okteto skill teaches three rules; this hook checks them mechanically, in
+# case the model forgets them:
 #
 #   1. `okteto up` is interactive and hangs a non-interactive shell. Ask the
 #      developer, with the alternatives in the reason. With nobody to answer,
@@ -12,6 +12,9 @@
 #      pre-authorizes teardown by setting OKTETO_ALLOW_AGENT_DESTROY=1|true
 #      (the "explicit cleanup policy" case from the skills, e.g. a
 #      pipeline-owned preview env).
+#
+#   3. An okteto or kubectl command without a Namespace goes to the current one
+#      of the developer. Remind it to the agent, and don't stop the command.
 #
 # Fails open: on any parse problem the command is allowed, so this hook can
 # never break a session. It only ever tightens `okteto` invocations.
@@ -47,6 +50,13 @@ if printf '%s' "$cmd" | grep -qE 'okteto[[:space:]]+((preview[[:space:]]+)?destr
     1|true) exit 0 ;;
   esac
   emit ask "Destructive okteto command. Per the okteto skill cleanup rules, teardown needs explicit authorization: the developer confirms it, or the environment sets OKTETO_ALLOW_AGENT_DESTROY=1 (e.g. a pipeline that owns its preview environment)."
+fi
+
+re='(^|[[:space:];&|(])(okteto[[:space:]]+(deploy|build|test|endpoints|logs|exec|status|down)|kubectl[[:space:]]+(get|describe|logs|top|events))([[:space:]]|$)'
+if { [ -f okteto.yaml ] || [ -f okteto.yml ]; } && printf '%s' "$cmd" | grep -qE "$re" \
+  && ! printf '%s' "$cmd" | grep -qE '(^|[[:space:]])(-n|--namespace|-A|--all-namespaces)([[:space:]=]|$)'; then
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"%s"}}\n' \
+    "This command has no -n flag, so it uses the current Namespace of the developer. Pass -n with the Namespace of this session, unless the user asked for the current one."
 fi
 
 exit 0

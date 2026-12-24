@@ -31,7 +31,7 @@ done
 
 case "$1" in
   version)
-    echo "okteto version 3.14.2"
+    echo "okteto version 3.26.0"
     ;;
   context)
     printf 'Name: https://okteto.example.com\nNamespace: dev-eval\nUser: eval-agent\n'

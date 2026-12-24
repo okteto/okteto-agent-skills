@@ -1,4 +1,4 @@
-# Intentionally un-optimized starting manifest for the manifest-optimizer eval.
+# Intentionally un-optimized starting manifest for the okteto-setup eval.
 # It uses :latest, a hardcoded dev image, full-tree sync, and has no build,
 # volumes, resources, test caches, or ignore files. The skill should fix all of that.
 dev:
