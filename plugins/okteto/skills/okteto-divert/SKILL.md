@@ -1,0 +1,156 @@
+---
+name: okteto-divert
+description: |
+  Use when a repo already deploys with an okteto.yaml / okteto.yml and the user
+  wants to adopt Okteto Divert — "migrate this repo to Divert", "deploy only the
+  services I change", "share staging between developers", "set up overlay
+  namespaces" — or asks whether Divert fits the application, or how to handle
+  its databases and queues with Divert. It analyzes the repo, asks for the
+  decisions that aren't in the code, and changes nothing until the user confirms
+  a plan. Do NOT use on a repo with no manifest (okteto-onboarding first), or to
+  fix an environment that already uses Divert and is broken (okteto-debugging).
+license: Apache-2.0
+---
+
+# Okteto Divert
+
+This skill migrates an application to [Okteto Divert](https://www.okteto.com/docs/application-environments/divert/). A **Shared Namespace** runs the whole application, and each **Overlay Namespace** runs only the subsystems that change. Requests with the header `baggage: okteto-divert=<overlay namespace>` reach the overlay version of a service, and every other request reaches the shared one.
+
+Writing the `divert` section is the small part. A migration fails on what the manifest doesn't show: a service that drops the header, a worker that consumes the messages of somebody else, or a write that lands in the shared database. Most of these mistakes produce no error, so this skill spends its effort on the analysis, the decisions, and the verification.
+
+## Operating rules
+
+1. **Change nothing before the user confirms the plan.** Steps 1 to 3 are read-only: no file edits, no new files, no branches, no `okteto build`, `okteto deploy`, or `okteto namespace create`, and no cluster changes. A request such as "migrate this repo to Divert" is a request for a plan, not its confirmation. If nobody can answer, for example in CI, the plan is the deliverable: stop there.
+2. **If the plan changes, confirm it again.** When you find something the plan didn't cover, such as another database or a service that needs a code change, stop, explain it, and get a new confirmation.
+3. **Take the syntax from the docs, never from memory.** The fields of the `divert` section changed between versions. Read the [pages in Step 1](#step-1-read-the-docs), and don't copy the format from older examples. If you can't reach them, continue with the analysis, say so in the plan, and don't write the `divert` section until you can.
+4. **The user chooses the approach for each database and each queue.** Recommend one and give the reason. Don't choose in silence, even when one option looks obvious.
+5. **Trace everything to the repo.** Every service, call, database, and queue in the plan has a file behind it. Mark what you deduce, and ask about what you can't see, such as services in other repositories.
+6. **Don't test on a Shared Namespace that other people use.** Verify in namespaces created for it, with the names that the plan lists.
+
+## Step 1: Read the docs
+
+Read these pages before you analyze the repo:
+
+| Page | What to take from it |
+|---|---|
+| [Divert](https://www.okteto.com/docs/application-environments/divert/) | When to use it, and what it routes |
+| [Shared Namespace](https://www.okteto.com/docs/application-environments/divert/shared-namespace/) | Which pods need the divert proxy, and how to annotate them |
+| [Overlay Namespace](https://www.okteto.com/docs/application-environments/divert/overlay-namespace/) | The `divert` section for each driver, and how to deploy the same subsystem without it |
+| [Header Propagation](https://www.okteto.com/docs/application-environments/divert/header-propagation/) | Which services must forward `baggage` |
+| [Queue Splitting](https://www.okteto.com/docs/application-environments/divert/queue-splitting/) | The approaches for queues |
+| [Data Cloning](https://www.okteto.com/docs/application-environments/divert/data-cloning/) | The approaches for databases, and which databases support copy-on-write |
+| [Configure Divert in Your Cluster](https://www.okteto.com/docs/self-hosted/install/divert/) | The drivers, the service meshes, and the limits |
+
+[Messages](https://github.com/okteto/messages) is a complete example, with gRPC, a queue, and a copy-on-write database. Use it as a reference for the patterns, not as a template: your repo decides the names and the structure.
+
+## Step 2: Analyze the application
+
+Read the Okteto Manifests, the charts or Kubernetes manifests, the Compose files, and the code that makes calls. Build this model:
+
+1. **Subsystems.** Group the services that are deployed as a unit: an API with its workers, its queues, and its databases. If the repo has a single manifest for everything, propose how to split it, one manifest per subsystem plus the one that deploys the whole application.
+2. **Calls.** For each service: who calls it, over which protocol, and through which address. The address is usually in an environment variable of the chart.
+3. **Header propagation.** For each service in the middle of a chain, find where the header gets lost. Look at every client and every entry point: HTTP and gRPC servers and clients, publishers and consumers of messages, background jobs that run after the request ends, and proxies or gateways that filter headers. If the services use OpenTelemetry, check that the `baggage` propagator is enabled, not only `tracecontext`.
+4. **Databases.** For each one: engine and version, whether it runs in the cluster or is a managed service, its StorageClass, which services read it and write it, and how its schema and its initial data are created.
+5. **Queues.** For each one: who publishes, who consumes, and whether both sides belong to the same subsystem.
+6. **Endpoints.** `HTTPRoute`, `VirtualService`, or `Ingress`, and which subsystem owns each one. This decides the driver.
+
+Then look for what blocks the migration or limits it. Tell the user now, not after the plan:
+
+- **It isn't worth it.** With few services, or when most changes touch most of the application, a full replica in each namespace is simpler. Say it plainly and let the user decide.
+- **Ingress endpoints.** The docs send these applications to Okteto support.
+- **Calls that aren't routed by the header:** TLS between services, protocols other than HTTP and gRPC, headless services, and pods in the host network.
+- **Services in other repositories** that are in the middle of a chain: they must propagate the header too.
+- **Two subsystems that write to the same database, or that share a queue.**
+
+Read-only commands such as `okteto context show`, `kubectl get storageclass`, or `kubectl get httproutes -n <ns>` are fine here if the user has a context. Don't print secrets: a connection string often has a password.
+
+## Step 3: Ask, then present the plan
+
+Ask only what the repo doesn't answer, and ask it together, with your recommendation first. These two questions are never optional.
+
+### The approach for each database
+
+Recommend the first option of this list that fits, and ask for each database, not once for all of them: a repo can mix approaches. [Data Cloning](https://www.okteto.com/docs/application-environments/divert/data-cloning/) explains each one.
+
+| Order | Approach | Fits when | Cost to explain |
+|---|---|---|---|
+| 1 | **Copy-on-write clone** for each Overlay Namespace | The database supports it, and you can change the code that connects to it | Every service that uses the database selects it by the divert header, so the header must reach all of them |
+| 2 | **Shared database** | The overlay only reads, or only writes test data of its own, and its schema changes are backward compatible | Nothing is isolated: a wrong write or migration affects everyone |
+| 3 | **Own database** in the Overlay Namespace: empty, with fixtures, or from a Volume Snapshot | The subsystem owns its data, and other subsystems don't need to see it | The writes of the shared services aren't isolated, and they can reference data that only exists in the overlay |
+
+**Copy-on-write is the preferred one.** Each developer gets the real data of the Shared Namespace, uses disk only for what changes, and has every write isolated, also the ones that shared services make for their requests. Check the engine, its version, and where it runs against the list of databases in Data Cloning, and say exactly what is missing instead of discarding it:
+
+- **PostgreSQL in the cluster, older than 18:** the upgrade is part of the plan, with what happens to the existing data.
+- **No filesystem with reflinks**, such as `ext4`: an Admin usually has to create the XFS StorageClass, and the existing volume has to be created again. Without it, the same commands make a full copy.
+- **A database without copy-on-write**, such as MySQL or MongoDB in the cluster: offer a **full copy** for each Overlay Namespace. The code is the same. The cost is time and disk, so it fits small databases: ask for the size.
+- **The code can't change**, or the header can't reach every service that uses the database: go to option 2 or 3.
+- **Incompatible schema changes:** the shared services run the shared code against the clone, so the overlay also deploys the services that use that database.
+
+### The approach for each queue
+
+Recommend a queue owned by the subsystem, deployed with its API and its workers. If two subsystems share a broker, explain the alternatives of Queue Splitting and ask.
+
+### Other questions, when the repo doesn't answer them
+
+- The name of the Shared Namespace, and who redeploys it.
+- Whether developers can send a header, for example with a browser extension, or need their own host.
+
+### The plan
+
+Present the plan in the conversation, not in a file:
+
+```
+Divert plan for <repo>
+
+Recommendation:     go ahead | go ahead with limits | keep full replicas, and why
+Subsystems:         <name>: <services>, <databases>, <queues>
+Diverted services:  <the services other subsystems or endpoints call>
+Divert proxy:       <the workloads that call other services>
+Header propagation: <service>: <file> - <what changes>
+Databases:          <database>: <approach chosen by the user> - <what it needs>
+Queues:             <queue>: <approach chosen by the user>
+Files to change:    <path> - <one line>
+Verification:       namespaces <shared>, <overlay>; commands that build and deploy; test requests
+Not covered:        <limits, other repositories, what I deduced and couldn't check>
+```
+
+End with a direct question: whether to apply this plan as it is. Then stop and wait. Answers to the questions of this step aren't a confirmation: when you have them, update the plan, show it, and ask.
+
+## Step 4: Apply the plan
+
+Only after the confirmation, and only what it lists. Work in this order, because each step can be checked without the next:
+
+1. **Header propagation**, with a unit test per path: HTTP in to gRPC out, message in to HTTP out, and so on. Forward the whole `baggage` value, and append to it instead of replacing it. Use one small shared module per language, or the OpenTelemetry propagator if the services already have it.
+2. **Databases and queues**, with the approach the user chose.
+3. **The annotation of the divert proxy**, only in the pods that call other services over HTTP or gRPC. Databases, brokers, and services that call nobody don't need it.
+4. **The manifests.** One per subsystem with its `divert` section, and the one of the whole application, which deploys them without Divert. Let a variable set the Shared Namespace, such as `${SHARED_NAMESPACE:-staging}`. List only services that the subsystem deploys.
+
+Call other subsystems by their short service name. With a fixed namespace in the address, such as `accounts.staging`, an Overlay Namespace calls the shared service even when it deploys its own.
+
+Run `okteto validate -f <manifest>` for each manifest and the tests of the repo.
+
+## Step 5: Verify
+
+A deploy that succeeds proves little: a broken migration also answers `200`, from the wrong namespace. Use the namespaces of the plan, and pass `-n <ns>` to every command.
+
+1. Create both namespaces with `okteto namespace create <ns> --use=false`. Deploy the whole application in the shared one, and one subsystem in the overlay.
+2. **Before you send any request that writes**, check that what isolates those writes exists: the clones, and the databases and queues that the overlay owns, ready in its namespace. When a service is missing in an Overlay Namespace, its short name resolves to the Shared Namespace, so the writes would go to the shared database without any error.
+3. Send the same requests with and without the header, and prove with logs or data, not with the status code, which namespace served each one:
+
+| Check | Expected |
+|---|---|
+| Request without the header | Only the Shared Namespace serves it |
+| Request with the header, to a service of the overlay | The overlay serves it |
+| Request with the header that enters through a shared service and ends in an overlay service | The shared service forwards the header, and the overlay serves the last call |
+| Request with a key that no namespace has | The Shared Namespace serves it |
+| Write with the header, for each database that the plan isolates | It's in the clone, or in the database of the overlay, and **not** in the shared one |
+| Message published with the header | The worker of the overlay consumes it, and its calls keep the header |
+
+4. Repeat the third check for each subsystem that the plan migrates: it's the one that finds the services that drop the header.
+5. If a check fails, look first at `kubectl get diverts -n <overlay>` and at the `baggage` value in the logs of each hop. Fix it within the plan, or go back to rule 2 of the [operating rules](#operating-rules).
+
+## Step 6: Report
+
+Tell the user what changed, the result of each check with its evidence, what you didn't verify, and what is left for others: an Admin, the CI that redeploys the Shared Namespace, or other repositories. Give the two commands a developer needs: the deploy of a subsystem and a request with the header.
+
+Ask before you delete the test namespaces. Don't commit or push unless the user asks.

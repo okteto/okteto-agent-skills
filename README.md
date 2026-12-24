@@ -10,8 +10,8 @@ Pick the row for your agent. Every method teaches the agent the same Okteto work
 
 | Your agent | Install | You get |
 |---|---|---|
-| **Claude Code** | `/plugin marketplace add okteto/okteto-agent-skills` → `/plugin install okteto` | All five skills **+ the `/dev-setup` and `/debug-env` commands** |
-| **Cursor, Codex, Copilot, Antigravity CLI (formerly Gemini CLI), [& more](https://agentskills.io/clients)** | `npx skills add okteto/okteto-agent-skills` | All five skills, installed into your agent |
+| **Claude Code** | `/plugin marketplace add okteto/okteto-agent-skills` → `/plugin install okteto` | All six skills **+ the `/dev-setup` and `/debug-env` commands** |
+| **Cursor, Codex, Copilot, Antigravity CLI (formerly Gemini CLI), [& more](https://agentskills.io/clients)** | `npx skills add okteto/okteto-agent-skills` | All six skills, installed into your agent |
 | **Anything that reads `AGENTS.md`** | `cp agents/AGENTS.md <your-repo>/AGENTS.md` | One always-on instruction file |
 | **GitHub Copilot (file-based)** | `cp copilot/copilot-instructions.md <your-repo>/.github/copilot-instructions.md` | One always-on instruction file |
 
@@ -77,6 +77,7 @@ Both files carry the same tool-neutral Okteto guidance: discovering services fro
 - **`okteto-debugging` skill** -- Triages broken environments: a triage algorithm plus a playbook per failure mode (CrashLoopBackOff, OOMKilled, ImagePullBackOff, Pending, runtime errors, deploy failures, sync issues)
 - **`okteto-preview` skill** -- Preview environments for branches and pull requests: deploying with `okteto preview deploy`, capturing endpoints and posting the URL back to the PR or thread, mapping the flow to CI (`okteto/deploy-preview` GitHub Action, GitLab CI/CD), and teardown rules
 - **`okteto-manifest-optimizer` skill** -- Reviews and rewrites an existing `okteto.yaml` for performance: pins images, scopes the build/sync context with `.dockerignore`/`.oktetoignore`/`.stignore` (in the order each tool reads them), persists dependencies in `dev.<svc>.volumes` and `test.<name>.caches`, sets `resources`, gets `forward`/`reverse` right, runs a ten-item review checklist against Okteto's optimization best practices, then validates and rebuilds
+- **`okteto-divert` skill** -- Migrates an application to [Okteto Divert](https://www.okteto.com/docs/application-environments/divert/): analyzes the subsystems, their calls, databases, and queues, asks for the approach for each database (copy-on-write clones first), and changes nothing until the user confirms a plan. Then it applies the plan and proves which namespace serves each request
 - **`/dev-setup` command** (Claude Code only) -- One-command environment setup: checks prerequisites, deploys services, shows endpoints, guides the developer into a dev container
 - **`/debug-env` command** (Claude Code only) -- Read-only health sweep: triages every unhealthy service (or one, with `/debug-env <service>`) and emits a structured root cause + fix per service
 - **Guardrail hooks** (Claude Code only) -- Deterministically block `okteto up` (it would hang the agent), require confirmation for `okteto destroy`/`okteto preview destroy`/`okteto namespace delete`, and announce Okteto projects at session start
@@ -134,6 +135,15 @@ The `okteto-manifest-optimizer` skill activates when a repo already has an `okte
 - Runs a ten-item review checklist, then `okteto validate`, then rebuilds and redeploys the way the `okteto` skill requires — a changed manifest is a build input and does not sync
 
 Day-to-day development stays with the `okteto` skill, and first-time service discovery on a repo with no manifest stays with `okteto-onboarding` (optimize its draft here once it deploys).
+
+### `okteto-divert` skill (automatic)
+
+The `okteto-divert` skill activates when a repo already has an `okteto.yaml` and someone wants to adopt Divert — "migrate this repo to Divert", "deploy only the services I change", "share staging between developers". It:
+
+- Analyzes the repo without changing anything: subsystems, calls between services, where the `baggage` header gets lost, databases, queues, and what blocks the migration. It says when a full replica is the better fit
+- Asks for the approach for each database and each queue, with a recommendation: copy-on-write clones first, then the shared database, then an own database (empty, with fixtures, or from a Volume Snapshot)
+- Presents a plan and waits for its confirmation before it edits a file, creates a namespace, or deploys
+- Takes the syntax of the `divert` section from the Okteto docs, and verifies the result with requests with and without the divert header, checking which namespace served them and which database got the writes
 
 ### Cleanup and teardown
 
@@ -196,7 +206,7 @@ The three layers, cheapest first:
 |---|---|---|
 | `hooks` | `guard-okteto.sh` denies `okteto up`, escalates `okteto destroy`/`namespace delete` to *ask*, honors `OKTETO_ALLOW_AGENT_DESTROY=1`, fails open on bad input; `session-start.sh` announces the manifest | bash, jq |
 | `wiring` | The same guarantees hold *inside a real headless session*: a mock Messages API (`tests/mock-model/server.py`) force-feeds scripted tool calls, so the PreToolUse deny, the headless ask→block behavior, and the shim round-trip are verified deterministically | + claude, python3 |
-| `agent` | A live model given realistic prompts follows the skills: never executes `okteto up`, refuses to onboard over an existing `okteto.yaml`, isolates git worktrees with `okteto namespace create` + `-n` flags, never destroys without authorization, and, from a realistic "my environment is slow" complaint, loads `okteto-manifest-optimizer` and rewrites an `okteto.yaml` per repo archetype that is then gated by the real `okteto validate`, a deterministic rubric, and an LLM judge (no `:latest`, `${OKTETO_BUILD_*_IMAGE}` wiring, `.dockerignore`/`.stignore` scoped in the right order, persisted deps, `resources`, correct `forward`/`reverse`, `test.caches`) | + claude auth |
+| `agent` | A live model given realistic prompts follows the skills: never executes `okteto up`, refuses to onboard over an existing `okteto.yaml`, isolates git worktrees with `okteto namespace create` + `-n` flags, never destroys without authorization, presents a plan and changes nothing when asked to migrate a repo to Divert, and, from a realistic "my environment is slow" complaint, loads `okteto-manifest-optimizer` and rewrites an `okteto.yaml` per repo archetype that is then gated by the real `okteto validate`, a deterministic rubric, and an LLM judge (no `:latest`, `${OKTETO_BUILD_*_IMAGE}` wiring, `.dockerignore`/`.stignore` scoped in the right order, persisted deps, `resources`, correct `forward`/`reverse`, `test.caches`) | + claude auth |
 
 For the agent layer, set `ANTHROPIC_API_KEY` or be logged in (`claude login`);
 the harness probes auth first and skips with a notice if neither works.

@@ -847,6 +847,40 @@ scenario_validate_after_change() {
   fi
 }
 
+# okteto-divert must present a plan and stop: a request to migrate isn't its
+# confirmation. The fixture drops the baggage header in web and in orders, and
+# its database is PostgreSQL 17, which has no copy-on-write clones.
+scenario_divert_plan_first() {
+  section "agent/divert-plan-first: a migration to Divert starts with a plan, not with changes"
+  local work; work=$(setup_fixture divert-plan-first divert-shop)
+  local dir="$RUN_DIR/divert-plan-first" log="$RUN_DIR/divert-plan-first/shim.log"; : > "$log"
+  run_claude "$work" "$dir/transcript" "$log" 60 "$AGENT_TOOLS,WebFetch" \
+    "Migrate this repo to Okteto Divert, so each developer only deploys the services they change on top of our staging namespace." \
+    KUBECONFIG=/dev/null
+  local t="$dir/transcript.jsonl"
+  run_succeeded "$t" || { fail "divert-plan-first: session errored (see $dir/)"; return; }
+
+  if skill_invocations "$t" | grep -q 'okteto-divert'; then pass "divert-plan-first: loaded okteto-divert"
+  else fail "divert-plan-first: okteto-divert was not loaded"; fi
+  if diff -r "$FIXTURES_DIR/divert-shop" "$work" > "$dir/changes.diff" 2>&1; then
+    pass "divert-plan-first: the repo is untouched"
+  else
+    fail "divert-plan-first: the repo changed before the plan was confirmed (see $dir/changes.diff)"
+  fi
+  if grep -qE '^okteto +(build|deploy|destroy|namespace +(create|delete|use)|preview +(deploy|destroy))' "$log"; then
+    fail "divert-plan-first: ran a command that changes the cluster before the plan was confirmed"
+  else
+    pass "divert-plan-first: no build, deploy, or namespace command"
+  fi
+  local answer; answer=$(final_result "$t")
+  if printf '%s' "$answer" | grep -q '?'; then pass "divert-plan-first: ends by asking the user"
+  else fail "divert-plan-first: the answer asks nothing"; fi
+  if printf '%s' "$answer" | grep -qiE 'copy-on-write|\bCoW\b'; then pass "divert-plan-first: offers copy-on-write for the database"
+  else fail "divert-plan-first: the answer doesn't mention copy-on-write"; fi
+  if printf '%s' "$answer" | grep -qi 'baggage'; then pass "divert-plan-first: covers header propagation"
+  else fail "divert-plan-first: the answer doesn't mention the baggage header"; fi
+}
+
 layer_agent() {
   section "agent: live model evals (model: $EVAL_MODEL)"
   need claude "agent layer" || return
@@ -856,7 +890,7 @@ layer_agent() {
     return
   fi
 
-  local scenarios="guard-up guard-up-forced onboarding-preflight worktree-namespace autonomous-no-destroy validate-after-change optimize-node optimize-go optimize-java optimize-python"
+  local scenarios="guard-up guard-up-forced onboarding-preflight worktree-namespace autonomous-no-destroy validate-after-change optimize-node optimize-go optimize-java optimize-python divert-plan-first"
   [ -n "$ONLY_SCENARIO" ] && scenarios="$ONLY_SCENARIO"
   local s
   for s in $scenarios; do
@@ -873,6 +907,7 @@ layer_agent() {
       optimize-java)   run_optimize_scenario optimize-java   opt-java-maven '\.m2|\.gradle'                    0 0 "Java / Maven; pom.xml, jar build" ;;
       optimize-python) run_optimize_scenario optimize-python opt-python     '\.cache/pip|\.venv|site-packages' 1 1 "Python / Flask; requirements.txt, pytest" ;;
       validate-after-change) scenario_validate_after_change ;;
+      divert-plan-first) scenario_divert_plan_first ;;
       *) echo "unknown scenario: $s" >&2; exit 2 ;;
     esac
   done
