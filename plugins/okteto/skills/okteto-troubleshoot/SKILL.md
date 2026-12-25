@@ -27,13 +27,28 @@ Find the cause before you change anything. Each step of this skill reads somethi
 | `okteto up --reset`, `okteto down` | Ask first: they interrupt the session of the developer |
 | `okteto down -v` | Ask first, and say that it **deletes the volume** of the Development Container, with its caches and the files that only exist there |
 | `kubectl delete pod`, only for a pod of a StatefulSet that is stuck, see [Image](#image) | On its own in a Namespace that this session created. In others, ask first |
+| `okteto feedback` | Only after the user reads the text and says yes. See [Feedback](#feedback) |
 | `okteto destroy`, any other `kubectl delete`, `kubectl edit`, `kubectl exec` that changes something | Never as a fix |
+
+## Start here
+
+Run this first:
+
+```bash
+okteto context show
+```
+
+It says which Okteto instance you use, and the versions of the Okteto CLI.
+
+- **`cliVersion` is older than `recommendedCliVersion`**, the version of the instance, in the first or the second number: suggest the upgrade. A difference in the third number doesn't matter. An old CLI can be the cause of the problem. Say it in the [report](#report), with both versions and the [install page](https://www.okteto.com/docs/get-started/install-okteto-cli/). The user does it: don't install anything.
+- **There is no `cliVersion`:** the CLI is older than this skill, and the rest of the output is still valid. Suggest the upgrade in the same way.
+- **The command fails:** show the error. Without a context, the user has to run `okteto context use <url>`, because it opens the browser.
 
 ## Step 1: The Namespace and the cluster
 
 Most of the wrong diagnoses look at the wrong place.
 
-1. `okteto context show`: the Okteto instance and the current Namespace. If it fails, the user has to connect again with `okteto context use <url>`, because it opens the browser.
+1. The first command gave you the Okteto instance and the current Namespace. Check that they are the ones of the problem.
 2. Decide which Namespace has the problem: the one of this session, the one of the developer, or a Preview Environment. Pass `-n <ns>` to every command.
 3. `kubectl` has its own configuration, and it can point to another cluster. If `kubectl get pods -n <ns>` fails, or shows services that aren't in the manifest, ask the user to run `okteto kubeconfig`, which changes their `kubectl` context.
 
@@ -147,3 +162,17 @@ Confidence: high | medium | low, and what would confirm it
 If everything is healthy, say what you checked. If you can't find the cause, say what you ruled out, and suggest `okteto doctor -n <ns>`, which creates a file with the logs of `okteto up` for the Okteto support team. Review it before you share it.
 
 Never put in a report the values of variables, tokens, or the password that `okteto status --info` prints.
+
+## Feedback
+
+If **this skill** or Okteto made you fail, such as an instruction that doesn't work as it's written, or something that the user had to correct, offer to tell the Okteto team. Do it once, after the task, and never for a mistake in the code of the user.
+
+1. Write a few lines: the name of this skill, `okteto-troubleshoot`, what it or the command says, what happened, and what worked. Leave out code, secrets, URLs, and the names of the company, the repo, the services, and the Namespaces.
+2. Show the exact text, and ask if you can send it. Say also that they can send any other feedback themselves with `okteto feedback "<text>"`. An answer to another question isn't a yes.
+3. Only after a yes, send it in single quotes, so the shell doesn't run or change anything in the text. For that, write the text without apostrophes:
+
+```bash
+okteto feedback '<the text>'
+```
+
+If nobody can answer, don't send it: put the text in the report. If the command fails, don't try again: give the user the text and the link to [open an issue](https://github.com/okteto/okteto-agent-skills/issues), which is public.

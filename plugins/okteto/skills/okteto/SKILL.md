@@ -5,8 +5,8 @@ description: |
   okteto.yml: implement a feature or fix a bug and prove it, deploy the
   application, run its tests, get its URL, or share a branch in a Preview
   Environment. Use it also before you run kubectl, helm, docker build, or a
-  local test command in such a repo, and when the user mentions Okteto, okteto
-  up, or a Namespace. Do NOT use to create or optimize the Okteto Manifest
+  local test command in such a repo, when the user mentions Okteto, okteto up,
+  or a Namespace, and to send feedback to the Okteto team. Do NOT use to create or optimize the Okteto Manifest
   (okteto-setup), to fix an environment that doesn't work (okteto-troubleshoot),
   or to set up Divert (okteto-divert).
 license: Apache-2.0
@@ -26,7 +26,22 @@ The application of this repo runs in a Kubernetes cluster, in a Namespace of its
 | `okteto up` | Only if the user accepts it. See [`okteto up`](#okteto-up) |
 | Commit, push, open a pull request, deploy a Preview Environment | Only if the user or the task asks for it |
 | `okteto destroy`, `okteto namespace delete` | Ask at the end, and only for what this session created |
+| `okteto feedback` | Only after the user reads the text and says yes. See [Feedback](#feedback) |
 | `kubectl apply`, `helm upgrade`, `docker build` | Never: everything goes through Okteto, so it knows what is deployed |
+
+## Start here
+
+Run this first:
+
+```bash
+okteto context show
+```
+
+It says which Okteto instance you use, and the versions of the Okteto CLI.
+
+- **`cliVersion` is older than `recommendedCliVersion`**, the version of the instance, in the first or the second number: suggest the upgrade. A difference in the third number doesn't matter. Don't stop the task to ask: write it in the [report](#step-5-report), with both versions and the [install page](https://www.okteto.com/docs/get-started/install-okteto-cli/). The user does it: don't install anything.
+- **There is no `cliVersion`:** the CLI is older than this skill, and the rest of the output is still valid. Suggest the upgrade in the same way.
+- **The command fails:** show the error. Without a context, the user has to run `okteto context use <url>`, because it opens the browser.
 
 ## Step 1: Read the manifest
 
@@ -110,6 +125,7 @@ A test that also fails without your change isn't part of your task. Prove it, te
 - **Tests:** each one that ran, with its result, and the ones that didn't run, with the reason.
 - **Endpoints**, from `okteto endpoints -n <ns>`.
 - **Namespace:** `<okteto URL>/spaces/<ns>`. `okteto context show` has the URL.
+- **The upgrade of the Okteto CLI**, if [the first command](#start-here) suggested it.
 
 Then ask whether to delete the Namespace. If the answer is yes:
 
@@ -129,6 +145,20 @@ It also runs the `destroy` commands of the manifest, as they are in the main bra
 ## Share a branch
 
 A [Preview Environment](https://www.okteto.com/docs/previews/) deploys a branch that is pushed, for other people to open it. For your own work, use the Namespace of the session. If the CI of the repo already deploys one for each pull request, open the pull request and let the CI do it. To deploy one by hand, follow [`references/previews.md`](references/previews.md).
+
+## Feedback
+
+If **this skill** or Okteto made you fail, such as an instruction that doesn't work as it's written, or something that the user had to correct, offer to tell the Okteto team. Do it once, after the task, and never for a mistake in the code of the user.
+
+1. Write a few lines: the name of this skill, `okteto`, what it or the command says, what happened, and what worked. Leave out code, secrets, URLs, and the names of the company, the repo, the services, and the Namespaces.
+2. Show the exact text, and ask if you can send it. Say also that they can send any other feedback themselves with `okteto feedback "<text>"`. An answer to another question isn't a yes.
+3. Only after a yes, send it in single quotes, so the shell doesn't run or change anything in the text. For that, write the text without apostrophes:
+
+```bash
+okteto feedback '<the text>'
+```
+
+If nobody can answer, don't send it: put the text in the report. If the command fails, don't try again: give the user the text and the link to [open an issue](https://github.com/okteto/okteto-agent-skills/issues), which is public.
 
 ## Without anybody to answer
 

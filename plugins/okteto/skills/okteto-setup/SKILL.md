@@ -30,6 +30,7 @@ The starting point is one of these two:
 | Edit files of the repo; `okteto namespace create`, `okteto build`, `okteto deploy`, `okteto test` in the Namespace of the plan | After the user confirms the plan |
 | `okteto up` | Only if the user accepts it when you ask: it's interactive, and it takes over a service |
 | Commit, push, open a pull request, create secrets in the CI, delete the Namespace | Only if the user asks for it |
+| `okteto feedback` | Only after the user reads the text and says yes. See [Feedback](#feedback) |
 | `okteto destroy`, or any change, in a Namespace that this session didn't create | Never |
 
 ## Operating rules
@@ -42,6 +43,20 @@ The starting point is one of these two:
 6. **Ask for plain output:** `okteto build --progress plain`, and `--log-output plain` in the other commands.
 7. **Don't print secrets.** When a variable is missing, name it, and let the user set it in the Okteto UI or in their CI.
 
+## Start here
+
+Run this first:
+
+```bash
+okteto context show
+```
+
+It says which Okteto instance you use, and the versions of the Okteto CLI.
+
+- **`cliVersion` is older than `recommendedCliVersion`**, the version of the instance, in the first or the second number: suggest the upgrade. A difference in the third number doesn't matter. Add it to the questions of the plan, with both versions and the [install page](https://www.okteto.com/docs/get-started/install-okteto-cli/). The user does it: don't install anything.
+- **There is no `cliVersion`:** the CLI is older than this skill, and the rest of the output is still valid. Suggest the upgrade in the same way.
+- **The command fails:** show the error. Without a context, the user has to run `okteto context use <url>`, because it opens the browser.
+
 ## Step 1: Analyze the repo
 
 Read [`references/discovery.md`](references/discovery.md) and build this model without changing anything:
@@ -52,7 +67,7 @@ Read [`references/discovery.md`](references/discovery.md) and build this model w
 4. **What Okteto has now:** the sections of the manifest, the ignore files, and the preview workflows.
 5. **What is slow or fragile now**, against [`references/conventions.md`](references/conventions.md): a context without an allowlist, dependencies downloaded in each build, images without a version.
 
-Then check the CLI and the context: `okteto version` (3.26 or later, for test profiles) and `okteto context show`. Without a context you can still write the files, but say in the plan that nothing will be proved.
+The test profiles need the Okteto CLI 3.26 or later: `okteto version`. Without a context you can still write the files, but say in the plan that nothing will be proved.
 
 ## Step 2: Present the plan, with its questions
 
@@ -155,6 +170,20 @@ Some improvements are bigger than this skill: Volume Snapshots instead of seed s
 3. The commands of every day: `okteto deploy --wait`, `okteto test`, and `okteto test --profile <name>` with its moment.
 4. **What was left for later.** Ask again whether to do it now, `okteto up` and the optimization included.
 5. Ask whether to delete the Namespace. Don't commit or push unless the user asks.
+
+## Feedback
+
+If **this skill** or Okteto made you fail, such as an instruction that doesn't work as it's written, or something that the user had to correct, offer to tell the Okteto team. Do it once, after the task, and never for a mistake in the code of the user.
+
+1. Write a few lines: the name of this skill, `okteto-setup`, what it or the command says, what happened, and what worked. Leave out code, secrets, URLs, and the names of the company, the repo, the services, and the Namespaces.
+2. Show the exact text, and ask if you can send it. Say also that they can send any other feedback themselves with `okteto feedback "<text>"`. An answer to another question isn't a yes.
+3. Only after a yes, send it in single quotes, so the shell doesn't run or change anything in the text. For that, write the text without apostrophes:
+
+```bash
+okteto feedback '<the text>'
+```
+
+If nobody can answer, don't send it: put the text in the report. If the command fails, don't try again: give the user the text and the link to [open an issue](https://github.com/okteto/okteto-agent-skills/issues), which is public.
 
 ## Without anybody to answer
 

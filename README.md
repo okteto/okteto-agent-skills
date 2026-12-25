@@ -6,7 +6,7 @@ The skills use the open [Agent Skills](https://agentskills.io) format, so they w
 
 ## Install
 
-You need the [Okteto CLI](https://www.okteto.com/docs/get-started/install-okteto-cli/) 3.26 or later, connected to your Okteto instance.
+You need the [Okteto CLI](https://www.okteto.com/docs/get-started/install-okteto-cli/) 3.26 or later, connected to your Okteto instance. With an older CLI than the one of your instance, the agent suggests the upgrade.
 
 | Your agent | Install |
 |---|---|
@@ -71,9 +71,20 @@ Version 2.0 has four skills instead of six, and no commands:
 
 With `npx skills`, delete the old ones: `npx skills remove okteto-onboarding okteto-manifest-optimizer okteto-debugging okteto-preview`.
 
+## Turn the skills off in one repo
+
+| Installed with | Run it in the repo |
+|---|---|
+| The plugin for Claude Code | `claude plugin disable okteto@okteto-plugins --scope local`, and start a new session. It's only for you: `--scope project` turns it off for your team. `claude plugin enable` turns it on again |
+| `npx skills`, in Claude Code | The menu of `/skills` |
+| `npx skills`, in Gemini CLI | `/skills disable <skill> --scope workspace`, for each skill |
+| `npx skills`, in Codex | `enabled = false` for the skill in [`~/.codex/config.toml`](https://learn.chatgpt.com/docs/build-skills). It applies to all your repos |
+
+For only one session, tell the agent not to use Okteto.
+
 ## Feedback
 
-If an agent does something wrong with these skills, [open an issue](https://github.com/okteto/okteto-agent-skills/issues) with your request, what it did, and what you expected. Remove tokens and private names first.
+If a skill makes the agent fail, the agent offers to tell us. It shows you the text, and sends it with `okteto feedback` only if you say yes. You can also run that command yourself, or [open an issue](https://github.com/okteto/okteto-agent-skills/issues), without tokens or private names because it's public.
 
 ## Develop the skills
 

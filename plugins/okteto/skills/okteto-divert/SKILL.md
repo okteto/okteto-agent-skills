@@ -31,6 +31,7 @@ Writing the `divert` section is the small part. The setup fails on what the mani
 | Read files and docs, `okteto validate`, `okteto context show`, read-only `kubectl` | On its own |
 | Edit files of the repo; `okteto namespace create`, `okteto build`, `okteto deploy`, `okteto test` in the Namespaces of the plan | After the user confirms the plan |
 | Commit, push, open a pull request, delete the Namespaces of the plan | Only if the user asks for it |
+| `okteto feedback` | Only after the user reads the text and says yes. See [Feedback](#feedback) |
 | Any change in a Shared Namespace that other people use, or in the cluster, such as a StorageClass | Never: write in the plan who has to do it |
 
 ## Operating rules
@@ -41,6 +42,20 @@ Writing the `divert` section is the small part. The setup fails on what the mani
 4. **The user chooses the approach for each database and each queue.** Recommend one and give the reason. For a database, that's a copy-on-write clone, also when it needs an upgrade, a StorageClass, or code. Don't choose in silence, even when one option looks obvious.
 5. **Trace everything to the repo.** Every service, call, database, and queue in the plan has a file behind it. Mark what you deduce, and ask about what you can't see, such as services in other repositories.
 6. **Don't test on a Shared Namespace that other people use.** Verify in namespaces created for it, with the names that the plan lists.
+
+## Start here
+
+Run this first:
+
+```bash
+okteto context show
+```
+
+It says which Okteto instance you use, and the versions of the Okteto CLI.
+
+- **`cliVersion` is older than `recommendedCliVersion`**, the version of the instance, in the first or the second number: suggest the upgrade. A difference in the third number doesn't matter. Add it to the questions of the plan, with both versions and the [install page](https://www.okteto.com/docs/get-started/install-okteto-cli/). The user does it: don't install anything.
+- **There is no `cliVersion`:** the CLI is older than this skill, and the rest of the output is still valid. Suggest the upgrade in the same way.
+- **The command fails:** show the error. Without a context, the user has to run `okteto context use <url>`, because it opens the browser.
 
 ## Step 1: Read the docs
 
@@ -182,3 +197,17 @@ A deploy that succeeds proves little: a broken migration also answers `200`, fro
 Tell the user what changed, the table of flows with the ones that still lose the header, the result of each check with its evidence, what you didn't verify, and what is left for others: an Admin, the CI that redeploys the Shared Namespace, or other repositories. Give the two commands a developer needs: the deploy of a subsystem and a request with the header.
 
 Ask before you delete the test namespaces. Don't commit or push unless the user asks.
+
+## Feedback
+
+If **this skill** or Okteto made you fail, such as an instruction that doesn't work as it's written, or something that the user had to correct, offer to tell the Okteto team. Do it once, after the task, and never for a mistake in the code of the user.
+
+1. Write a few lines: the name of this skill, `okteto-divert`, what it or the command says, what happened, and what worked. Leave out code, secrets, URLs, and the names of the company, the repo, the services, and the Namespaces.
+2. Show the exact text, and ask if you can send it. Say also that they can send any other feedback themselves with `okteto feedback "<text>"`. An answer to another question isn't a yes.
+3. Only after a yes, send it in single quotes, so the shell doesn't run or change anything in the text. For that, write the text without apostrophes:
+
+```bash
+okteto feedback '<the text>'
+```
+
+If nobody can answer, don't send it: put the text in the report. If the command fails, don't try again: give the user the text and the link to [open an issue](https://github.com/okteto/okteto-agent-skills/issues), which is public.
