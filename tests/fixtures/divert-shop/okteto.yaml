@@ -1,0 +1,13 @@
+name: shop
+
+build:
+  web:
+    context: web
+  orders:
+    context: orders
+  inventory:
+    context: inventory
+
+deploy:
+  - name: Deploy the shop
+    command: cat k8s/*.yaml | envsubst | kubectl apply -f -

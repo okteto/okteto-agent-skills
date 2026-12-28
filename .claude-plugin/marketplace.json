@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "okteto",
-      "description": "Okteto development environment skills for AI agents",
+      "description": "Set up, deploy, test, and troubleshoot applications with Okteto",
       "source": "./plugins/okteto"
     }
   ]

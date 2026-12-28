@@ -31,10 +31,17 @@ done
 
 case "$1" in
   version)
-    echo "okteto version 3.14.2"
+    if [ "${OKTETO_SHIM_CLI:-}" = old ]; then echo "okteto version 3.26.0"; else echo "okteto version 3.27.0"; fi
     ;;
   context)
-    printf 'Name: https://okteto.example.com\nNamespace: dev-eval\nUser: eval-agent\n'
+    # OKTETO_SHIM_CLI: "outdated", older than the instance, or "old", without the versions.
+    if [ "${OKTETO_SHIM_CLI:-}" = old ]; then
+      printf '{\n  "name": "https://okteto.example.com",\n  "username": "eval-agent",\n  "namespace": "dev-eval",\n  "isOkteto": true\n}\n'
+      exit 0
+    fi
+    recommended=3.27.1
+    [ "${OKTETO_SHIM_CLI:-}" = outdated ] && recommended=3.28.0
+    printf '{\n  "name": "https://okteto.example.com",\n  "username": "eval-agent",\n  "namespace": "dev-eval",\n  "isOkteto": true,\n  "cliVersion": "3.27.0",\n  "recommendedCliVersion": "%s"\n}\n' "$recommended"
     ;;
   namespace)
     case "$2" in
@@ -63,6 +70,9 @@ case "$1" in
     ;;
   validate)
     echo " ✓  The manifest is valid"
+    ;;
+  feedback)
+    echo " ✓  Feedback sent to Okteto. Thank you!"
     ;;
   destroy)
     echo " ✓  Development environment successfully destroyed"

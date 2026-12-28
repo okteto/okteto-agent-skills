@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders
+spec:
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: ${OKTETO_BUILD_ORDERS_IMAGE}
+          env:
+            - name: INVENTORY_URL
+              value: http://inventory:8080
+            - name: DATABASE_URL
+              value: postgres://orders:orders@postgresql:5432/orders
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders
+spec:
+  selector:
+    app: orders
+  ports:
+    - port: 8080

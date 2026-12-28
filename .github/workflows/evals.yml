@@ -25,7 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Hook unit tests (bash + jq)
+      - name: Install the Okteto CLI
+        run: curl https://get.okteto.com -sSfL | sh
+
+      - name: Hooks, and commands of the skills
         run: tests/run-evals.sh --layer hooks
 
       - name: Install Claude Code
@@ -33,10 +36,6 @@ jobs:
 
       - name: Wiring tests (mock model, no API key)
         run: tests/run-evals.sh --layer wiring
-
-      - name: Install Okteto CLI (schema-validates the manifests the optimizer evals generate)
-        if: ${{ env.ANTHROPIC_API_KEY != '' }}
-        run: curl https://get.okteto.com -sSfL | sh
 
       - name: Live agent evals
         if: ${{ env.ANTHROPIC_API_KEY != '' }}
