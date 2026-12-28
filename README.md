@@ -26,7 +26,7 @@ The plugin for Claude Code also has [hooks](#hooks).
 | Skill | Use it to | Example |
 |---|---|---|
 | [`okteto`](plugins/okteto/skills/okteto/SKILL.md) | Change the code and prove it in the cluster, every day | "Fix the login bug" |
-| [`okteto-setup`](plugins/okteto/skills/okteto-setup/SKILL.md) | Create the Okteto Manifest, complete it with tests, `okteto up`, or Preview Environments, and make builds and deploys faster, with measurements | "Make our builds faster" |
+| [`okteto-setup`](plugins/okteto/skills/okteto-setup/SKILL.md) | Create the Okteto Manifest, complete it with tests or `okteto up`, and make builds and deploys faster, with measurements | "Make our builds faster" |
 | [`okteto-troubleshoot`](plugins/okteto/skills/okteto-troubleshoot/SKILL.md) | Find why a deploy, a pod, an endpoint, or `okteto up` fails | "My files don't synchronize" |
 | [`okteto-divert`](plugins/okteto/skills/okteto-divert/SKILL.md) | Deploy only the services that you change, and share the rest, with [Divert](https://www.okteto.com/docs/application-environments/divert/) | "Migrate this repo to Divert" |
 
@@ -38,7 +38,7 @@ Agents choose the skill from your request. You don't have to name it.
 |---|---|
 | **On its own** | Read, edit the code of the task, and build, deploy, and test in the Namespace that it created for the session |
 | **After you confirm a plan** | Change your Okteto Manifest, Dockerfiles, charts, or CI |
-| **Only if you ask for it** | Commit, push, open a pull request, deploy a Preview Environment, delete its Namespace |
+| **Only if you ask for it** | Commit, push, open a pull request, delete its Namespace |
 | **Never** | Delete what it didn't create, or change your current Namespace |
 
 If you run `okteto up`, the agent only edits the code: File Sync and hot reload do the rest.
@@ -66,7 +66,7 @@ Version 2.0 has four skills instead of six, and no commands:
 |---|---|
 | `okteto-onboarding`, `okteto-manifest-optimizer`, `/dev-setup` | `okteto-setup` |
 | `okteto-debugging`, `/debug-env` | `okteto-troubleshoot` |
-| `okteto-preview` | `okteto`, to deploy one by hand, and `okteto-setup`, to configure it in the CI |
+| `okteto-preview` | None. See [Preview Environments](https://www.okteto.com/docs/previews/) in the docs |
 | `copilot/copilot-instructions.md` | `npx skills add okteto/okteto-agent-skills`, or `agents/AGENTS.md` |
 
 With `npx skills`, delete the old ones: `npx skills remove okteto-onboarding okteto-manifest-optimizer okteto-debugging okteto-preview`.

@@ -3,8 +3,7 @@ name: okteto-setup
 description: |
   Use to set up, complete, or speed up Okteto in a repo — "get this repo onto
   Okteto", "create an okteto.yaml", "add okteto test", "configure okteto up",
-  "add preview environments", "review this manifest", "make my builds, deploys,
-  or tests faster", "write the .dockerignore / .oktetoignore / .stignore". It
+  "review this manifest", "make my builds, deploys, or tests faster", "write the .dockerignore / .oktetoignore / .stignore". It
   works with or without an okteto.yaml / okteto.yml. It analyzes the repo,
   presents one plan with its questions, and changes nothing until the user
   confirms it. Do NOT use for daily work in a repo that is already set up
@@ -15,7 +14,7 @@ license: Apache-2.0
 
 # Okteto Setup
 
-This skill takes a repo to the point where one command builds and deploys it, one command tests it, and both are fast. It writes the Okteto Manifest (`okteto.yaml`) and what goes with it: Dockerfile stages, ignore files, and CI workflows. It proves each part in the cluster before it starts the next one.
+This skill takes a repo to the point where one command builds and deploys it, one command tests it, and both are fast. It writes the Okteto Manifest (`okteto.yaml`) and what goes with it: Dockerfile stages and ignore files. It proves each part in the cluster before it starts the next one.
 
 The starting point is one of these two:
 
@@ -29,7 +28,7 @@ The starting point is one of these two:
 | Read files, `okteto validate`, `okteto context show`, `okteto endpoints`, read-only `kubectl` | On its own |
 | Edit files of the repo; `okteto namespace create`, `okteto build`, `okteto deploy`, `okteto test` in the Namespace of the plan | After the user confirms the plan |
 | `okteto up` | Only if the user accepts it when you ask: it's interactive, and it takes over a service |
-| Commit, push, open a pull request, create secrets in the CI, delete the Namespace | Only if the user asks for it |
+| Commit, push, open a pull request, delete the Namespace | Only if the user asks for it |
 | `okteto feedback` | Only after the user reads the text and says yes. See [Feedback](#feedback) |
 | `okteto destroy`, or any change, in a Namespace that this session didn't create | Never |
 
@@ -64,7 +63,7 @@ Read [`references/discovery.md`](references/discovery.md) and build this model w
 1. **Services:** the ones built from source, with their folder, language, version, port, and start command. Databases, caches, and brokers with a published image are infrastructure: they're deployed, not developed.
 2. **Deploy source:** a Helm chart, Kubernetes manifests, or a Compose file.
 3. **Tests:** every command that the repo already uses, from its CI, `Makefile`, or `package.json`, and what each one needs: nothing, a database, or the application running.
-4. **What Okteto has now:** the sections of the manifest, the ignore files, and the preview workflows.
+4. **What Okteto has now:** the sections of the manifest, and the ignore files.
 5. **What is slow or fragile now**, against [`references/conventions.md`](references/conventions.md): a context without an allowlist, dependencies downloaded in each build, images without a version.
 
 The test profiles need the Okteto CLI 3.26 or later: `okteto version`. Without a context you can still write the files, but say in the plan that nothing will be proved.
@@ -121,8 +120,7 @@ Steps
 2. Deploy:      <chart | manifests | Compose> - <files that change>
 3. Test:        <tests, with their profile and when they run>
 4. okteto up:   <services> | later
-5. Previews:    <workflow files> | later
-6. Optimize:    now | later
+5. Optimize:    now | later
 Divert:         not needed | worth it, with the okteto-divert skill, because <reason>
 
 Files:          <path> - new | changed: <one line>
@@ -145,7 +143,6 @@ Follow [`references/conventions.md`](references/conventions.md) for each section
 | 2. Deploy | `deploy`, `[deploy]` and `[destroy]` in `.oktetoignore` | `okteto deploy -n <ns> --wait` passes, the pods are ready, and an endpoint of `okteto endpoints -n <ns>` answers what the application should answer |
 | 3. Test | `test`, `[test]` in `.oktetoignore` | `okteto test -n <ns>` passes, also with each profile. The number of tests that ran is the one you expect, not zero |
 | 4. `okteto up` | `dev`, `.stignore` | See below |
-| 5. Previews | The CI workflows, from [`references/previews.md`](references/previews.md) | The workflow is valid. It runs for real in the first pull request, so say that it isn't proved |
 
 **Don't wait for a pod that will never start.** `okteto deploy --wait` waits for 5 minutes, or for its `--timeout`. In the first deploy, run it in the background if you can, and look at `kubectl get pods -n <ns>` after a minute: with `ImagePullBackOff`, `CrashLoopBackOff`, or `CreateContainerConfigError`, find the cause now, with the `okteto-troubleshoot` skill.
 

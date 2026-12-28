@@ -49,7 +49,7 @@ It says which Okteto instance you use, and the versions of the Okteto CLI.
 Most of the wrong diagnoses look at the wrong place.
 
 1. The first command gave you the Okteto instance and the current Namespace. Check that they are the ones of the problem.
-2. Decide which Namespace has the problem: the one of this session, the one of the developer, or a Preview Environment. Pass `-n <ns>` to every command.
+2. Decide which Namespace has the problem: the one of this session, or the one of the developer. Pass `-n <ns>` to every command.
 3. `kubectl` has its own configuration, and it can point to another cluster. If `kubectl get pods -n <ns>` fails, or shows services that aren't in the manifest, ask the user to run `okteto kubeconfig`, which changes their `kubectl` context.
 
 ## Step 2: Where it fails

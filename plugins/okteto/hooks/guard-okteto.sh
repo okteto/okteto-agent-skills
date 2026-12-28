@@ -11,7 +11,7 @@
 #      are destructive. Require user confirmation, unless the environment
 #      pre-authorizes teardown by setting OKTETO_ALLOW_AGENT_DESTROY=1|true
 #      (the "explicit cleanup policy" case from the skills, e.g. a
-#      pipeline-owned preview env).
+#      pipeline-owned environment).
 #
 #   3. An okteto or kubectl command without a Namespace goes to the current one
 #      of the developer. Remind it to the agent, and don't stop the command.
@@ -49,7 +49,7 @@ if printf '%s' "$cmd" | grep -qE 'okteto[[:space:]]+((preview[[:space:]]+)?destr
   case "$OKTETO_ALLOW_AGENT_DESTROY" in
     1|true) exit 0 ;;
   esac
-  emit ask "Destructive okteto command. Per the okteto skill cleanup rules, teardown needs explicit authorization: the developer confirms it, or the environment sets OKTETO_ALLOW_AGENT_DESTROY=1 (e.g. a pipeline that owns its preview environment)."
+  emit ask "Destructive okteto command. Per the okteto skill cleanup rules, teardown needs explicit authorization: the developer confirms it, or the environment sets OKTETO_ALLOW_AGENT_DESTROY=1 (e.g. a pipeline that owns its environments)."
 fi
 
 re='(^|[[:space:];&|(])(okteto[[:space:]]+(deploy|build|test|endpoints|logs|exec|status|down)|kubectl[[:space:]]+(get|describe|logs|top|events))([[:space:]]|$)'

@@ -3,10 +3,10 @@ name: okteto
 description: |
   Use for any change, test, or question in a repo that has an okteto.yaml /
   okteto.yml: implement a feature or fix a bug and prove it, deploy the
-  application, run its tests, get its URL, or share a branch in a Preview
-  Environment. Use it also before you run kubectl, helm, docker build, or a
-  local test command in such a repo, when the user mentions Okteto, okteto up,
-  or a Namespace, and to send feedback to the Okteto team. Do NOT use to create or optimize the Okteto Manifest
+  application, run its tests, or get its URL. Use it also before you run
+  kubectl, helm, docker build, or a local test command in such a repo, when the
+  user mentions Okteto, okteto up, or a Namespace, and to send feedback to the
+  Okteto team. Do NOT use to create or optimize the Okteto Manifest
   (okteto-setup), to fix an environment that doesn't work (okteto-troubleshoot),
   or to set up Divert (okteto-divert).
 license: Apache-2.0
@@ -24,7 +24,7 @@ The application of this repo runs in a Kubernetes cluster, in a Namespace of its
 | `okteto namespace create`, `okteto deploy`, `okteto build`, `okteto test` in the Namespace of the session | On its own |
 | Anything that changes a Namespace that this session didn't create, such as the one of the developer or `staging` | Only if the user asks for it |
 | `okteto up` | Only if the user accepts it. See [`okteto up`](#okteto-up) |
-| Commit, push, open a pull request, deploy a Preview Environment | Only if the user or the task asks for it |
+| Commit, push, open a pull request | Only if the user or the task asks for it |
 | `okteto destroy`, `okteto namespace delete` | Ask at the end, and only for what this session created |
 | `okteto feedback` | Only after the user reads the text and says yes. See [Feedback](#feedback) |
 | `kubectl apply`, `helm upgrade`, `docker build` | Never: everything goes through Okteto, so it knows what is deployed |
@@ -141,10 +141,6 @@ It also runs the `destroy` commands of the manifest, as they are in the main bra
 
 - If the user wants hot reload, a debugger, or a shell, give them the command for **their** terminal: `okteto up <service> -n <ns>`.
 - It's interactive, so in your shell it usually hangs. Run it only if the user asks you to, when nobody else has a session on that service: in the background, with `--log-output plain`, and with a `.stignore` in the folder, because without it the CLI asks for it and waits. End always with `okteto down <service> -n <ns>`.
-
-## Share a branch
-
-A [Preview Environment](https://www.okteto.com/docs/previews/) deploys a branch that is pushed, for other people to open it. For your own work, use the Namespace of the session. If the CI of the repo already deploys one for each pull request, open the pull request and let the CI do it. To deploy one by hand, follow [`references/previews.md`](references/previews.md).
 
 ## Feedback
 
